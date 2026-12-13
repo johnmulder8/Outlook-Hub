@@ -16,7 +16,7 @@ AD_SELECTORS = '''[data-message-ad-id], [data-testid="ad-container"], [data-test
 # One isolated-world pass. CSSOM properties avoid injected stylesheet restrictions;
 # restore the exact prior inline property if the blocker is disabled or a row reused.
 _SCRIPT = r'''(() => {
-  const report = {version: '3.3', count: null, inboxRows: 0, explicitCounts: 0, adsHidden: 0, state: 'not-mail'};
+  const report = {version: '3.3', count: null, inboxRows: 0, explicitCounts: 0, adsHidden: 0, state: 'not-mail', pane: 'unchanged'};
   if (location.protocol !== 'https:' || !__HOSTS__.includes(location.hostname) || !/^\/mail(?:\/|$)/.test(location.pathname)) return JSON.stringify(report);
   try {
     const norm = s => (s || '').replace(/[\uE000-\uF8FF]/g,'').replace(/[\s\u200e\u200f\u200b]+/g,' ').trim();
@@ -55,6 +55,11 @@ _SCRIPT = r'''(() => {
     };
     const nav = e=>e.closest('[role="tree"],nav,[role="navigation"],[data-testid="folder-pane"],[data-testid="FolderPane"],[aria-label="Folders" i],[aria-label="Folder pane" i],[data-folder-pane]');
     const candidates = []; const rows=new Set();
+    // A compact folder button can expose an explicit count in its accessible
+    // name even when the text is not rendered. Never use message list rows or
+    // the general Mail app icon as the Inbox count.
+    const compactFolder = e => e.matches('button,[role="button"],a') &&
+      !!e.closest('[role="tree"],[data-testid="folder-pane"],[data-testid="FolderPane"],[aria-label="Folders" i],[aria-label="Folder pane" i],[data-folder-pane]');
     const numeric = s => {
       const m=norm(s).match(/^([0-9][0-9,]*)(?:\s+unread(?:\s+(?:messages?|items?|emails?))?)?$/i);
       if(!m)return null;const n=Number(m[1].replace(/,/g,''));return Number.isSafeInteger(n)?n:null;
@@ -72,9 +77,10 @@ _SCRIPT = r'''(() => {
       if(!own.some(isInbox) || !visible(e) || excluded(e)) continue;
       const sem=e.closest('[role="treeitem"],[data-folder-name],[data-testid="folder-row"]');
       const bounded=leftRow(e)&&folderContext(e);
-      if(!sem&&!nav(e)&&!bounded) continue;
+      const compact=compactFolder(e);
+      if(!sem&&!nav(e)&&!bounded&&!compact) continue;
       let row=sem||e;
-      if(!sem){
+      if(!sem&&!compact){
         // Plain div-based Outlook folder navigation: locate the smallest row containing
         // the Inbox label and its separate badge, before crossing into other folders.
         for(let p=e,d=0;p&&d<6&&p!==document.body;d++,p=p.parentElement){
@@ -115,7 +121,7 @@ _SCRIPT = r'''(() => {
         // An accessible-only visible badge is still explicit evidence.
         if(accessible.size===1)count=[...accessible][0];
         else if(accessible.size===0&&new Set(attrs).size===1)count=attrs[0];
-        else if(accessible.size===0&&!attrs.length&&confirmed&&(/^Inbox$/i.test(rendered)||plainInbox))count=0;
+        else if(accessible.size===0&&!attrs.length&&confirmed&&rect(row).width>=65&&(/^Inbox$/i.test(rendered)||plainInbox))count=0;
       }
       if(count!==null)candidates.push({count,rank:rank(row)});
     }
@@ -127,6 +133,53 @@ _SCRIPT = r'''(() => {
     // stronger than an inferred zero; never choose between two positive counts.
     report.count=positive.length===1?positive[0]:positive.length>1?null:values.has(0)?0:null;
     report.state=positive.length>1?'conflicting-counts':report.count!==null?'ok':rows.size?'badge-unrecognized':'folder-not-found';
+    // If Outlook unmounts the entire folder pane, no DOM count is available.
+    // Only operate a uniquely identified, visible, explicitly labelled pane
+    // toggle. Reopen briefly, sample on the next poll, then restore. Never
+    // guess a count from the visible (possibly virtualized) message list.
+    if(__RECOVER_PANE__){
+      const now=Date.now();
+      const controls=()=>[...document.querySelectorAll('button,[role="button"]')].filter(e=>visible(e)&&!excluded(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&rect(e).left>=-5&&rect(e).left<180&&rect(e).top>=0&&rect(e).top<260).map(e=>{
+        const names=[label(e),title(e),text(e)];
+        const noun='(?:folder(?:s| pane| panel| list)?|navigation pane|navigation panel)';
+        const open=new RegExp('^(?:show|expand|open) (?:the )?'+noun+'$','i');
+        const close=new RegExp('^(?:hide|collapse|close) (?:the )?'+noun+'$','i');
+        const toggle=new RegExp('^(?:toggle (?:the )?)?'+noun+'$','i');
+        let state=names.some(n=>open.test(n))?'closed':names.some(n=>close.test(n))?'open':null;
+        const expanded=e.getAttribute('aria-expanded');
+        if(!state&&names.some(n=>toggle.test(n))&&['true','false'].includes(expanded))state=expanded==='true'?'open':'closed';
+        if(state&&expanded!==null&&expanded!==(state==='open'?'true':'false'))state=null;
+        return {e,state};
+      }).filter(x=>x.state);
+      let recovery=globalThis.__outlookHubPaneRecovery;
+      if(!recovery||recovery.body!==document.body){
+        recovery={body:document.body,next:0,active:null};globalThis.__outlookHubPaneRecovery=recovery;
+      }
+      if(!globalThis.__outlookHubPaneUserGuard){
+        const stop=e=>{const r=globalThis.__outlookHubPaneRecovery;if(e.isTrusted&&r&&r.active){r.active=null;r.next=Date.now()+60000;}};
+        document.addEventListener('pointerdown',stop,true);document.addEventListener('keydown',stop,true);
+        globalThis.__outlookHubPaneUserGuard=true;
+      }
+      if(recovery.active){
+        const a=recovery.active;
+        if(report.count!==null||now-a.started>=8000){
+          const candidates=controls().filter(x=>x.state==='open');
+          // Only restore the original control or its uniquely identified
+          // replacement in the same toolbar location.
+          const match=candidates.filter(x=>x.e===a.control|| (Math.abs(rect(x.e).left-a.left)<8&&Math.abs(rect(x.e).top-a.top)<8));
+          recovery.active=null;
+          if(match.length===1){match[0].e.click();report.pane='restored';}
+          else report.pane='restore-unverified';
+        }else report.pane='sampling';
+      }else if(report.count===null&&report.state!=='conflicting-counts'&&now>=recovery.next&&!document.querySelector('[role="dialog"][aria-modal="true"]')&&!document.activeElement?.closest('input,textarea,[contenteditable="true"],[role="textbox"]')){
+        const candidates=controls().filter(x=>x.state==='closed');
+        if(candidates.length===1){
+          const e=candidates[0].e,r=rect(e);
+          recovery.next=now+60000;recovery.active={control:e,left:r.left,top:r.top,started:now};
+          e.click();report.pane='opening';
+        }
+      }
+    }
     if(!__CHECK_ADS__){report.adsHidden=(globalThis.__outlookHubAdNodes||new Map()).size;return JSON.stringify(report);}
     // Collect ads before hiding. Restore first to avoid stale hiding when Outlook
     // recycles DOM nodes (or when the switch is turned off).
@@ -141,7 +194,8 @@ _SCRIPT = r'''(() => {
         if(leafText(e)!=='Ad'||!visible(e))continue;
         for(let p=e.parentElement,d=0;p&&d<8&&p!==document.body;d++,p=p.parentElement){
           const r=rect(p);if(r.height>100)break;
-          if(r.width<180||r.left<Math.min(180,innerWidth*.15))continue;
+          // A collapsed folder pane moves the first-party ad row left.
+          if(r.width<180||r.left<0)continue;
           const leaves=[...p.querySelectorAll('span,div,strong,b,[aria-label]')].map(leafText);
           if(leaves.includes('Microsoft Outlook')&&leaves.includes('Upgrade Your Account')){targets.add(p);break;}
         }
@@ -165,10 +219,11 @@ _SCRIPT = r'''(() => {
   }catch(e){report.state='script-error';report.error=e.name||'Error';return JSON.stringify(report);}
 })()'''
 
-def page_script(block_ads, check_ads=True):
+def page_script(block_ads, check_ads=True, recover_pane=False):
     return (_SCRIPT.replace('__HOSTS__',json.dumps(sorted(OUTLOOK_HOSTS)))
             .replace('__BLOCK__','true' if block_ads else 'false')
             .replace('__CHECK_ADS__','true' if check_ads else 'false')
+            .replace('__RECOVER_PANE__','true' if recover_pane else 'false')
             .replace('__AD_SELECTORS__',json.dumps(AD_SELECTORS)))
 
 def decode_report(value):
@@ -186,7 +241,7 @@ def choose_badge(web, graph, email, now, max_age=45):
         if type(count) is int and count >= 0 and 0 <= now-timestamp <= max_age:return count, 'Outlook web'
     n=graph.get(email.strip().casefold()) if email else None
     if type(n) is int and n>=0:return n,'Microsoft Graph (matched email)'
-    return None,'Not available; open Inbox and expand its folder pane'
+    return None,'Not available; expand Outlook folder pane if automatic recovery cannot identify its control'
 
 
 def sidebar_badge(count):

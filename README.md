@@ -1,6 +1,13 @@
-# Outlook Hub 4.0 — Windows mail workspace
+# Outlook Hub 4.1 — Windows mail workspace
 
 A MultiMail-inspired, grouped Outlook and Gmail workspace. Outlook uses independent embedded browser profiles; Gmail uses separate Edge or Chrome browser windows. Independent prototype, not an official Microsoft, Google or MultiMail product.
+
+## What's new in 4.1
+
+- Unread counts can be obtained from explicit compact Inbox folder controls. A narrow icon-only row without an explicit count is not treated as zero.
+- When Outlook removes the folder pane from its DOM, the app attempts to briefly expand it using a unique, explicitly labelled Outlook folder/navigation-pane toggle, then restores it after sampling or an eight-second timeout (subject to browser scheduling). Attempts are limited to once per minute per page. A trusted user click or key press cancels automatic restoration; a focused editor or modal blocks opening. If Outlook exposes no recognized toggle or count, the last verified value is retained as stale, or the value remains unavailable. The pane may briefly appear and may remain open if restoration cannot be safely confirmed. No visible-message-list counting, private APIs or credential access is used. For unsupported layouts, manually expand the Outlook folder pane.
+- The first-party upgrade ad detector now handles the narrower left margin when the folder pane is collapsed. It still requires the explicit Ad label and exact Microsoft promotion text.
+- Counts feed existing per-account, summary, taskbar and tray indicators. Windows/live Outlook behavior requires verification.
 
 ## What's new in 4.0
 
@@ -9,11 +16,11 @@ A MultiMail-inspired, grouped Outlook and Gmail workspace. Outlook uses independ
 - The desktop total uses the same available Outlook Inbox values as the sidebar, including last-known values. It includes accounts in collapsed groups and filtered-out accounts. Positive totals appear as 1–99 or `99+`; zero and unavailable-only totals use the plain envelope. Hover the tray icon for the exact known sum and stale/unavailable account counts. Gmail counts remain unavailable, not zero. An asterisk on the sidebar indicates an incomplete or last-known total. No count is written to disk.
 - The Advanced Mail Manager button, auto-start checkbox, tray entry and managed Graph bridge are removed from the normal workspace. The old `auto_manager` preference is ignored. Legacy source and explicit `--manager` entry point are retained for backwards compatibility, but are no longer integrated with the workspace; legacy Graph unread fallback is not used by the normal app. Existing Graph data is not deleted. See `V2-Advanced-Guide.md` only if intentionally using the legacy tool separately.
 
-## Upgrade from 3.x (keep existing accounts and sessions)
+## Upgrade from 3.x or 4.0 (keep existing accounts and sessions)
 
 1. Fully exit Outlook Hub using its tray menu. If the separate legacy manager is running, exit it too. Close any separately running Gmail windows only if desired; these use their own profiles.
 2. Optionally back up `%LOCALAPPDATA%\OutlookHub\workspace-v3.json` privately. Extract the ZIP and copy all files inside `OutlookHub-v3` into the existing program folder, replacing files. Keep `.venv` and all existing local application data. The internal `v3` directory and startup identifiers intentionally remain stable. Do not run two versions together.
-3. Launch `Start-Outlook-Hub.bat`. The window title should say 4.0. No new third-party dependencies are needed. If launching a previously compiled EXE, rebuild with `Build-Windows-EXE.bat` or run the updated source instead. If a pinned shortcut points to an old installation, unpin and repin the refreshed shortcut (`Refresh-Windows-Icon.bat`).
+3. Launch `Start-Outlook-Hub.bat`. The window title should say 4.1. No new third-party dependencies are needed. If launching a previously compiled EXE, rebuild with `Build-Windows-EXE.bat` or run the updated source instead. If a pinned shortcut points to an old installation, unpin and repin the refreshed shortcut (`Refresh-Windows-Icon.bat`).
 4. Check Outlook Inbox counts. They update from loaded web views, not the total number of messages. Provider sign-in may still require MFA or reauthentication.
 
 ## Install from scratch
@@ -32,7 +39,7 @@ Windows 10/11 with 64-bit Python 3.12 (install from https://www.python.org/downl
 - Dark appearance, hide to system tray on close, Windows sign-in startup, experimental Outlook ad blocking, and background loading are available. Exit via the tray to stop background polling. If the app is minimized/hidden, the tray badge continues to update while loaded Outlook pages remain available.
 - Active Outlook page sampled every second; loaded background pages every three seconds. Startup loading is staggered by three seconds when enabled; large numbers of accounts can use significant RAM. Right-click an Outlook account to unload its web view. Chromium/provider throttling can delay background updates; no forced reloads. The parser refuses to guess zero from ambiguous Inbox rows. Hover accounts for sync status. Counts are last-known until refreshed, or cleared on account sign-out/removal/unload as appropriate.
 - The taskbar uses `ITaskbarList3::SetOverlayIcon` after `TaskbarButtonCreated` (Microsoft documentation: https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-itaskbarlist3-setoverlayicon). Tray icon uses a multi-resolution composed envelope; both cap visible counts at 99+ and remove the badge when no positive count is known. When Explorer restarts or a hidden taskbar window is restored, the overlay is reapplied. On systems not displaying native overlays, the tray is the reliable in-app indicator; actual Windows rendering requires live verification.
-- The Outlook ad blocker remains experimental and unchanged. Disable it and refresh if Outlook fails to render. The app does not bypass provider authentication or certificate errors.
+- The Outlook ad blocker remains experimental. Disable it and refresh if Outlook fails to render. The app does not bypass provider authentication or certificate errors.
 
 ## Privacy and data locations
 

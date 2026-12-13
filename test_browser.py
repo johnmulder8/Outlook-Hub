@@ -56,5 +56,25 @@ def main():
     page.set_content('<nav><div role="treeitem" aria-label="Inbox, unread: 3">Inbox</div></nav>');assert run()['count']==3;print('PASS unread-first accessible label')
     page.set_content('<nav><div role="treeitem"><span>Inbox</span><span>Loading…</span></div></nav>');assert run()['count'] is None;print('PASS unknown trailing content is not zero')
     page.set_content('<nav><div role="treeitem"><i>&#xf123;</i><span>Inbox</span><button>⋯</button></div></nav>');assert run()['count']==0;print('PASS decorative icon font glyph is not unread evidence')
+    # Use a new document after the CSP fixture (set_content does not clear CSP).
+    page.goto("about:blank")
+    # Collapsed folder pane: explicit counts only, never infer zero from an icon.
+    page.set_content('<div data-testid="folder-pane"><button style="width:36px;height:36px" aria-label="Inbox, 4 unread messages">✉</button></div>')
+    assert run()['count']==4;print('PASS compact icon-only folder button supplies explicit count')
+    page.set_content('<nav><div role="treeitem" style="width:38px;height:32px">Inbox</div></nav>');d=run();assert d['count'] is None,d;print('PASS compact row with no explicit count is not zero')
+    # A plain navigation button is not a folder source unless explicitly proven.
+    page.set_content('<nav><button aria-label="Mail, 9 unread messages">Mail</button></nav><div role="grid"><div role="row">Inbox 20</div></div>');assert run()['count'] is None;print('PASS app rail and message content not counted')
+    def recover():
+        return json.loads(page.evaluate('(function(location){return '+page_script(True,True,True)+'})({protocol:"https:",hostname:"outlook.live.com",pathname:"/mail/0/"})'))
+    collapsed = """<button id="toggle" aria-label="Toggle folder pane" aria-expanded="false" style="width:40px;height:30px">☰</button><div id="folders"></div><div role="grid"><div role="row">Unread message</div></div><script>let n=3, clicks=0;const b=document.querySelector('#toggle'),f=document.querySelector('#folders');b.onclick=()=>{clicks++;let opened=b.getAttribute('aria-expanded')==='true';b.setAttribute('aria-expanded',String(!opened));f.innerHTML=opened?'':`<nav><div role="treeitem">Inbox ${n}</div></nav>`;};</script>"""
+    page.set_content(collapsed);page.evaluate('delete globalThis.__outlookHubPaneRecovery');d=recover();assert d['count'] is None and d['pane']=='opening',d
+    d=recover();assert d['count']==3 and d['pane']=='restored',d;assert page.locator('#toggle').get_attribute('aria-expanded')=='false';print('PASS unmounted pane recovered and original collapsed layout restored')
+    d=recover();assert d['count'] is None and page.evaluate('clicks')==2,d;print('PASS recovery throttled (no repeated toggling each poll)')
+    page.evaluate('globalThis.__outlookHubPaneRecovery.next=0; n=0');assert recover()['pane']=='opening';d=recover();assert d['count']==0 and d['pane']=='restored',d;print('PASS subsequent collapsed pane sample observes zero')
+    page.goto('about:blank');page.set_content(collapsed);page.evaluate('delete globalThis.__outlookHubPaneRecovery');assert recover()['pane']=='opening';page.mouse.click(500,500);d=recover();assert d['count']==3 and page.locator('#toggle').get_attribute('aria-expanded')=='true',d;print('PASS trusted user interaction cancels automatic restore')
+    page.set_content('<button aria-label="Show folder pane">☰</button><button aria-label="Show folders">☰</button>');page.evaluate('delete globalThis.__outlookHubPaneRecovery');assert recover()['pane']=='unchanged';print('PASS ambiguous pane controls left untouched')
+    page.set_content('<button aria-label="Show folder pane">☰</button><textarea id="compose"></textarea>');page.locator('#compose').focus();page.evaluate('delete globalThis.__outlookHubPaneRecovery');assert recover()['pane']=='unchanged';print('PASS focused editor is not interrupted by recovery')
+    page.set_content('<button aria-label="Show folder pane" id="no-op">☰</button>');page.evaluate('delete globalThis.__outlookHubPaneRecovery');assert recover()['pane']=='opening';page.evaluate('globalThis.__outlookHubPaneRecovery.active.started-=9000');d=recover();assert d['pane']=='restore-unverified' and d['count'] is None,d;print('PASS no-op toggle times out without inventing a count')
+    page.set_content('<div style="margin-left:50px;width:1000px"><div id="compact-ad" style="height:72px;display:flex;gap:12px"><span>Microsoft Outlook</span><span>Upgrade Your Account</span><span>Ad</span></div><div id="real-mail">Microsoft Outlook Upgrade Your Account</div></div>');d=run();assert page.locator('#compact-ad').is_hidden() and page.locator('#real-mail').is_visible(),d;print('PASS collapsed-layout first-party ad hidden; real message preserved')
     browser.close()
 if __name__=='__main__':main()

@@ -1,4 +1,4 @@
-"""Outlook Hub 4.0 — grouped mailbox workspace with desktop unread indicators."""
+"""Outlook Hub 4.1 — grouped mailbox workspace with desktop unread indicators."""
 import sys, os, uuid, html, tempfile, time
 from pathlib import Path
 from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account, profile_path,
@@ -174,7 +174,7 @@ class AccountList(QListWidget):
 
 class Window(QMainWindow):
     def __init__(self,workspace,offline=False):
-        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.setWindowTitle('Outlook Hub 4.0');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
+        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.setWindowTitle('Outlook Hub 4.1');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open Outlook Hub',self.restore);menu.addAction('Exit',self.quit);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda r:self.restore() if r==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
         self.update_desktop_badges(self.icon_state,force=True)
@@ -192,7 +192,7 @@ class Window(QMainWindow):
         root=QWidget();self.setCentralWidget(root);layout=QHBoxLayout(root);layout.setContentsMargins(0,0,0,0);layout.setSpacing(0)
         self.splitter=QSplitter(Qt.Orientation.Horizontal);self.splitter.setChildrenCollapsible(False);self.splitter.setOpaqueResize(False);self.splitter.setHandleWidth(6);layout.addWidget(self.splitter)
         side=self.side=QWidget();side.setObjectName('sidebar');side.setMinimumWidth(SIDEBAR_MIN);side.setMaximumWidth(SIDEBAR_MAX);s=QVBoxLayout(side);s.setContentsMargins(12,16,12,12);s.setSpacing(8)
-        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('4.0');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
+        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('4.1');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
         self.summary=QLabel('');self.summary.setObjectName('summary');self.summary.setWordWrap(True);s.addWidget(self.summary)
         self.search=QLineEdit();self.search.setPlaceholderText('Search accounts or groups…');self.search.setClearButtonEnabled(True);s.addWidget(self.search)
         self.list_hint=QLabel('MAILBOXES  ·  DRAG TO REORDER');self.list_hint.setObjectName('muted');s.addWidget(self.list_hint)
@@ -434,9 +434,9 @@ class Window(QMainWindow):
             count=report['count']
             if count is not None:self.web_badges[ident]=(count,time.monotonic())
             if ident==self.current:
-                self.status.setText(('Inbox synchronized · '+str(count)+' unread') if count is not None else 'Inbox count pending · last known count retained if available');self.status.setToolTip('Web check: '+report.get('state','unknown')+' · Inbox rows: '+str(report.get('inboxRows',0))+' · Ads hidden: '+str(report.get('adsHidden',0)))
+                self.status.setText(('Inbox synchronized · '+str(count)+' unread') if count is not None else 'Inbox count pending · last known count retained if available');self.status.setToolTip('Web check: '+report.get('state','unknown')+' · Inbox rows: '+str(report.get('inboxRows',0))+' · Folder pane: '+report.get('pane','unchanged')+' · Ads hidden: '+str(report.get('adsHidden',0)))
             self.render_badges()
-        v.page().runJavaScript(page_script(self.ws.data['block_ads'],check_ads),int(QWebEngineScript.ScriptWorldId.ApplicationWorld.value),received)
+        v.page().runJavaScript(page_script(self.ws.data['block_ads'],check_ads,recover_pane=True),int(QWebEngineScript.ScriptWorldId.ApplicationWorld.value),received)
     def poll_active(self):
         if self.current:self.poll_web(self.current)
         self.render_badges()
@@ -500,14 +500,14 @@ class Window(QMainWindow):
         event.accept();QTimer.singleShot(0,QApplication.instance().quit)
 
 def main():
-    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 4.0');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
+    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 4.1');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
     if not lock.tryLock(0):QMessageBox.information(None,'Outlook Hub','The workspace is already running. Check your taskbar or system tray.');return 0
     offline='--offline' in sys.argv
     if offline:
         with tempfile.TemporaryDirectory(prefix='outlookhub-preview-') as tmp:
             ws=Workspace(Path(tmp)/'preview.json')
             g=ws.add_group('Projects');h=ws.add_group('Personal');ws.add(new_account('Work Outlook','work@example.test','Outlook',COLORS[0],g,'Work / school'));ws.add(new_account('Personal Outlook','personal@example.test','Outlook',COLORS[1],h));ws.add(new_account('Sample Gmail','gmail@example.test','Gmail',COLORS[2],h))
-            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 4.0 · Offline demo (sample counts)');w.show();return app.exec()
+            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 4.1 · Offline demo (sample counts)');w.show();return app.exec()
     w=Window(Workspace());w.show();return app.exec()
 
 if __name__=='__main__':sys.exit(main())
