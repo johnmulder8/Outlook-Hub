@@ -221,3 +221,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Outlook Hub private local data and packaging
+.venv/
+.env
+.env.*
+*.bin
+workspace-v3.json
+web-profiles-v3/
+settings*.json
+config*.json
+accounts*.json
+*token*.json
+*token*.bin
+*badge*.json
+*.log
+build/
+dist/

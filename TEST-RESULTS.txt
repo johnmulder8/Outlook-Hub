@@ -1,0 +1,115 @@
+Outlook Hub 3.6 — offline validation
+====================================
+65 Python unit tests passed (includes mocked sidebar methods).
+34 synthetic Chromium DOM checks passed (local fixture HTML, not Outlook).
+Python compileall passed.
+ICO contains 16, 24, 32, 48, 64, 128 and 256 px sizes.
+Qt WebEngine / Windows GUI / actual Outlook sign-in and synchronization / shortcut and EXE build not tested in this environment. No compiled EXE supplied.
+
+Python tests:
+test_failed_sample_not_reported_as_live (test_badge_stability.StabilityTests.test_failed_sample_not_reported_as_live) ... ok
+test_graph_fallback_when_stale (test_badge_stability.StabilityTests.test_graph_fallback_when_stale) ... ok
+test_navigation_cancels_callbacks_not_count (test_badge_stability.StabilityTests.test_navigation_cancels_callbacks_not_count) ... ok
+test_non_mail_and_sign_in (test_badge_stability.StabilityTests.test_non_mail_and_sign_in) ... ok
+test_old_sample_kept_and_distinguished (test_badge_stability.StabilityTests.test_old_sample_kept_and_distinguished) ... ok
+test_original_expiry_switch_reproduced (test_badge_stability.StabilityTests.test_original_expiry_switch_reproduced) ... ok
+test_preload_keeps_selection_and_last (test_badge_stability.StabilityTests.test_preload_keeps_selection_and_last) ... ok
+test_preload_respects_skip_disable_and_loads_beyond_four (test_badge_stability.StabilityTests.test_preload_respects_skip_disable_and_loads_beyond_four) ... ok
+test_preload_targets_order_and_bound (test_badge_stability.StabilityTests.test_preload_targets_order_and_bound) ... ok
+test_recorded_switch_sequence_no_dash (test_badge_stability.StabilityTests.test_recorded_switch_sequence_no_dash) ... ok
+test_summary_flags_partial_totals (test_badge_stability.StabilityTests.test_summary_flags_partial_totals) ... ok
+test_temporary_failure_then_confirmed_zero (test_badge_stability.StabilityTests.test_temporary_failure_then_confirmed_zero) ... ok
+test_unknown_and_zero_tooltips_differ (test_badge_stability.StabilityTests.test_unknown_and_zero_tooltips_differ) ... ok
+test_ai_mock (test_features.FeaturesTests.test_ai_mock) ... ok
+test_attachment (test_features.FeaturesTests.test_attachment) ... ok
+test_bad_event (test_features.FeaturesTests.test_bad_event) ... ok
+test_bulk (test_features.FeaturesTests.test_bulk) ... ok
+test_bulk_partial (test_features.FeaturesTests.test_bulk_partial) ... ok
+test_calendar (test_features.FeaturesTests.test_calendar) ... ok
+test_contact (test_features.FeaturesTests.test_contact) ... ok
+test_counts (test_features.FeaturesTests.test_counts) ... ok
+test_live_file (test_features.FeaturesTests.test_live_file) ... ok
+test_live_paths (test_features.FeaturesTests.test_live_paths) ... ok
+test_new_mail (test_features.FeaturesTests.test_new_mail) ... ok
+test_pagination (test_features.FeaturesTests.test_pagination) ... ok
+test_rules (test_features.FeaturesTests.test_rules) ... ok
+test_summary (test_features.FeaturesTests.test_summary) ... ok
+test_accounts (test_hub.HubTests.test_accounts) ... ok
+test_graph_routing (test_hub.HubTests.test_graph_routing) ... ok
+test_mark (test_hub.HubTests.test_mark) ... ok
+test_move (test_hub.HubTests.test_move) ... ok
+test_paths (test_hub.HubTests.test_paths) ... ok
+test_reject_external_graph_url (test_hub.HubTests.test_reject_external_graph_url) ... ok
+test_search (test_hub.HubTests.test_search) ... ok
+test_send_reply (test_hub.HubTests.test_send_reply) ... ok
+test_last_used (test_sidebar.SidebarTests.test_last_used) ... ok
+test_legacy_settings_migration (test_sidebar.SidebarTests.test_legacy_settings_migration) ... ok
+test_search_does_not_change_saved_order (test_sidebar.SidebarTests.test_search_does_not_change_saved_order) ... ok
+test_search_label_email_type (test_sidebar.SidebarTests.test_search_label_email_type) ... ok
+test_sidebar_persistence (test_sidebar.SidebarTests.test_sidebar_persistence) ... ok
+test_startup_fallback (test_sidebar.SidebarTests.test_startup_fallback) ... ok
+test_summary_empty (test_sidebar.SidebarTests.test_summary_empty) ... ok
+test_summary_known (test_sidebar.SidebarTests.test_summary_known) ... ok
+test_summary_unknown (test_sidebar.SidebarTests.test_summary_unknown) ... ok
+test_width_validation (test_sidebar.SidebarTests.test_width_validation) ... ok
+test_ad_block (test_web_tools.WebToolsTests.test_ad_block) ... ok
+test_badge_priority (test_web_tools.WebToolsTests.test_badge_priority) ... ok
+test_decode (test_web_tools.WebToolsTests.test_decode) ... ok
+test_existing_workspace_defaults (test_web_tools.WebToolsTests.test_existing_workspace_defaults) ... ok
+test_fast_sample (test_web_tools.WebToolsTests.test_fast_sample) ... ok
+test_mail_scope (test_web_tools.WebToolsTests.test_mail_scope) ... ok
+test_script_toggle (test_web_tools.WebToolsTests.test_script_toggle) ... ok
+test_sidebar_badge (test_web_tools.WebToolsTests.test_sidebar_badge) ... ok
+test_account_validation (test_workspace.WorkspaceTests.test_account_validation) ... ok
+test_add_restore (test_workspace.WorkspaceTests.test_add_restore) ... ok
+test_badges_live_and_stale (test_workspace.WorkspaceTests.test_badges_live_and_stale) ... ok
+test_bridge_ambiguous (test_workspace.WorkspaceTests.test_bridge_ambiguous) ... ok
+test_corrupt_settings_preserved (test_workspace.WorkspaceTests.test_corrupt_settings_preserved) ... ok
+test_duplicate_id_rejected (test_workspace.WorkspaceTests.test_duplicate_id_rejected) ... ok
+test_edit_remove (test_workspace.WorkspaceTests.test_edit_remove) ... ok
+test_launch_args (test_workspace.WorkspaceTests.test_launch_args) ... ok
+test_profile_isolation (test_workspace.WorkspaceTests.test_profile_isolation) ... ok
+test_reorder (test_workspace.WorkspaceTests.test_reorder) ... ok
+test_urls (test_workspace.WorkspaceTests.test_urls) ... ok
+test_zero_badge (test_workspace.WorkspaceTests.test_zero_badge) ... ok
+
+----------------------------------------------------------------------
+Ran 65 tests in 0.021s
+
+OK
+
+Chromium checks:
+PASS semantic count
+PASS aria count
+PASS split siblings
+PASS zero
+PASS duplicates
+PASS conflict
+PASS message excluded
+PASS hidden row
+PASS loading
+PASS no folders
+PASS comma count
+PASS plain div Outlook screenshot
+PASS plain folder inside main
+PASS plain div no count
+PASS unrelated plain text
+PASS screenshot-style promo and rail hidden; genuine mail preserved
+PASS reclaimed ad rail space in flex layout
+PASS toggle restores original display
+PASS login origin excluded
+PASS explicit ad markers
+PASS live count updates to zero
+PASS direct full-width Inbox row: 2 → 0 → 1
+PASS verified main Inbox overrides stale Favorites badge
+PASS status badge hidden on read becomes zero
+PASS rendered count overrides stale accessibility label
+PASS standalone unverified Inbox not interpreted as zero
+PASS plain row accessible count not mistaken for zero
+PASS visible accessible-only badge
+PASS fast unread-only sample preserves ad hiding
+PASS CSSOM hide with restrictive style CSP
+PASS nested Outlook row with decorative icon and action control transitions 2 to 0
+PASS unread-first accessible label
+PASS unknown trailing content is not zero
+PASS decorative icon font glyph is not unread evidence
