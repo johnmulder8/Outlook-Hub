@@ -1,9 +1,8 @@
-Outlook Hub 4.1 — offline verification
-
-92 Python unit tests and 45 synthetic Chromium checks passed. Python source compilation passed. Live Outlook DOM, Windows GUI and Windows taskbar behavior not tested.
-
+Outlook Hub 4.2 — offline test results
+Python unit tests including mocked Google API, real local callback, scheduler and combined badges:
 test_desktop_total_tracks_hidden_and_removed_accounts (test_badge_stability.StabilityTests.test_desktop_total_tracks_hidden_and_removed_accounts) ... ok
 test_failed_sample_not_reported_as_live (test_badge_stability.StabilityTests.test_failed_sample_not_reported_as_live) ... ok
+test_gmail_included_in_desktop_total_and_stale (test_badge_stability.StabilityTests.test_gmail_included_in_desktop_total_and_stale) ... ok
 test_graph_fallback_when_stale (test_badge_stability.StabilityTests.test_graph_fallback_when_stale) ... ok
 test_group_header_and_gmail_do_not_use_graph (test_badge_stability.StabilityTests.test_group_header_and_gmail_do_not_use_graph) ... ok
 test_navigation_cancels_callbacks_not_count (test_badge_stability.StabilityTests.test_navigation_cancels_callbacks_not_count) ... ok
@@ -19,7 +18,7 @@ test_temporary_failure_then_confirmed_zero (test_badge_stability.StabilityTests.
 test_unknown_and_zero_tooltips_differ (test_badge_stability.StabilityTests.test_unknown_and_zero_tooltips_differ) ... ok
 test_cap_does_not_change_exact_total (test_desktop_badges.IconPolicy.test_cap_does_not_change_exact_total) ... ok
 test_confirmed_zero_unknown_and_no_accounts (test_desktop_badges.IconPolicy.test_confirmed_zero_unknown_and_no_accounts) ... ok
-test_icons_at_all_sizes (test_desktop_badges.IconPolicy.test_icons_at_all_sizes) ... /mnt/data/OutlookHub-v4.1/test_desktop_badges.py:22: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+test_icons_at_all_sizes (test_desktop_badges.IconPolicy.test_icons_at_all_sizes) ... /mnt/data/OutlookHub-v4.2/test_desktop_badges.py:22: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
   self.assertEqual(im.size,(size,size));self.assertTrue(any(r>140 and g<100 and b<125 and a>200 for r,g,b,a in im.getdata()))
 ok
 test_invalid_samples_not_counted (test_desktop_badges.IconPolicy.test_invalid_samples_not_counted) ... ok
@@ -43,6 +42,28 @@ test_new_mail (test_features.FeaturesTests.test_new_mail) ... ok
 test_pagination (test_features.FeaturesTests.test_pagination) ... ok
 test_rules (test_features.FeaturesTests.test_rules) ... ok
 test_summary (test_features.FeaturesTests.test_summary) ... ok
+test_cancel (test_gmail_api.GmailTests.test_cancel) ... ok
+test_client_change_requires_reauth (test_gmail_api.GmailTests.test_client_change_requires_reauth) ... ok
+test_connect_correct_identity_and_store (test_gmail_api.GmailTests.test_connect_correct_identity_and_store) ... ok
+test_count_exact_not_list_estimate (test_gmail_api.GmailTests.test_count_exact_not_list_estimate) ... ok
+test_desktop_client_only (test_gmail_api.GmailTests.test_desktop_client_only) ... ok
+test_gmail_badge_fresh_stale_reauth_zero (test_gmail_api.GmailTests.test_gmail_badge_fresh_stale_reauth_zero) ... ok
+test_html_no_remote_resources_or_scripts (test_gmail_api.GmailTests.test_html_no_remote_resources_or_scripts) ... ok
+test_invalid_callback_not_accepted (test_gmail_api.GmailTests.test_invalid_callback_not_accepted) ... ok
+test_list_pagination_and_search (test_gmail_api.GmailTests.test_list_pagination_and_search) ... ok
+test_mismatch_does_not_store_wrong_token_even_if_short_lived (test_gmail_api.GmailTests.test_mismatch_does_not_store_wrong_token_even_if_short_lived) ... ok
+test_mismatch_on_edited_account (test_gmail_api.GmailTests.test_mismatch_on_edited_account) ... ok
+test_missing_scope_rejected (test_gmail_api.GmailTests.test_missing_scope_rejected) ... ok
+test_mutation_not_retried (test_gmail_api.GmailTests.test_mutation_not_retried) ... ok
+test_no_redirect_or_token_leak (test_gmail_api.GmailTests.test_no_redirect_or_token_leak) ... ok
+test_oauth_pkce_state_loopback_scope (test_gmail_api.GmailTests.test_oauth_pkce_state_loopback_scope) ... ok
+test_plain_mime_and_attachment (test_gmail_api.GmailTests.test_plain_mime_and_attachment) ... ok
+test_real_loopback_pkce_callback (test_gmail_api.GmailTests.test_real_loopback_pkce_callback) ... ok
+test_refresh_grant_revoked (test_gmail_api.GmailTests.test_refresh_grant_revoked) ... ok
+test_refresh_retains_old_refresh_token (test_gmail_api.GmailTests.test_refresh_retains_old_refresh_token) ... ok
+test_send_mime_with_thread_and_attachment (test_gmail_api.GmailTests.test_send_mime_with_thread_and_attachment) ... ok
+test_token_path_isolated (test_gmail_api.GmailTests.test_token_path_isolated) ... ok
+test_poll_connected_background_accounts_only (test_gmail_api.SchedulerTests.test_poll_connected_background_accounts_only) ... ok
 test_args_safe (test_groups.GmailBrowserTests.test_args_safe) ... ok
 test_browser_detection (test_groups.GmailBrowserTests.test_browser_detection) ... ok
 test_preferred_browser_retained (test_groups.GmailBrowserTests.test_preferred_browser_retained) ... ok
@@ -98,10 +119,11 @@ test_urls (test_workspace.WorkspaceTests.test_urls) ... ok
 test_zero_badge (test_workspace.WorkspaceTests.test_zero_badge) ... ok
 
 ----------------------------------------------------------------------
-Ran 92 tests in 5.810s
+Ran 115 tests in 4.945s
 
 OK
 
+Synthetic Chromium checks (unchanged Outlook 4.1 browser behavior):
 PASS semantic count
 PASS aria count
 PASS split siblings
@@ -147,3 +169,5 @@ PASS ambiguous pane controls left untouched
 PASS focused editor is not interrupted by recovery
 PASS no-op toggle times out without inventing a count
 PASS collapsed-layout first-party ad hidden; real message preserved
+
+Limitations: no PySide6 in this environment; Windows Qt GUI, DPAPI runtime, Google live consent/API and Windows EXE not tested. OAuth client must be configured by user. No actual mail read or sent.

@@ -1,4 +1,4 @@
-"""Outlook Hub 4.1 — grouped mailbox workspace with desktop unread indicators."""
+"""Outlook Hub 4.2 — grouped mailbox workspace with desktop unread indicators."""
 import sys, os, uuid, html, tempfile, time
 from pathlib import Path
 from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account, profile_path,
@@ -6,6 +6,8 @@ from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account
                        SIDEBAR_MIN, SIDEBAR_MAX, sidebar_width, account_matches, startup_account, summary_text, preload_targets)
 
 from gmail_browser import open_gmail, GMAIL_URL
+from gmail_api import gmail_badge, GmailError
+from gmail_ui import GmailJobs, GmailPanel
 from icon_badges import unread_state, icon_png, SIZES
 from windows_taskbar import taskbar_message, is_taskbar_message, set_overlay
 
@@ -64,7 +66,7 @@ class AccountDialog(QDialog):
         self.note=QLabel();self.note.setWordWrap(True);form.addRow(self.note)
         def provider_changed(*_):
             is_outlook=self.kind.currentText()=='Outlook';self.route.setVisible(is_outlook);form.labelForField(self.route).setVisible(is_outlook)
-            self.note.setText('Outlook opens inside the hub with an independent local profile. Email is a label, not identity verification.' if is_outlook else 'Gmail opens in a dedicated Edge or Chrome browser window with its own profile. Sign in there; unread sync is not available for Gmail in this version.')
+            self.note.setText('Outlook opens inside the hub with an independent local profile. Email is a label, not identity verification.' if is_outlook else 'Gmail uses the Gmail API. Import a Google Desktop OAuth client and connect once in your default browser. Enter the actual Google mailbox address to prevent account mix-ups.')
         self.kind.currentTextChanged.connect(provider_changed);provider_changed()
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(self.validate);buttons.rejected.connect(self.reject);form.addRow(buttons)
     def validate(self):
@@ -174,7 +176,7 @@ class AccountList(QListWidget):
 
 class Window(QMainWindow):
     def __init__(self,workspace,offline=False):
-        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.setWindowTitle('Outlook Hub 4.1');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
+        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.gmail_panels={};self.gmail_jobs=GmailJobs(self);self.setWindowTitle('Outlook Hub 4.2');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open Outlook Hub',self.restore);menu.addAction('Exit',self.quit);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda r:self.restore() if r==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
         self.update_desktop_badges(self.icon_state,force=True)
@@ -192,7 +194,7 @@ class Window(QMainWindow):
         root=QWidget();self.setCentralWidget(root);layout=QHBoxLayout(root);layout.setContentsMargins(0,0,0,0);layout.setSpacing(0)
         self.splitter=QSplitter(Qt.Orientation.Horizontal);self.splitter.setChildrenCollapsible(False);self.splitter.setOpaqueResize(False);self.splitter.setHandleWidth(6);layout.addWidget(self.splitter)
         side=self.side=QWidget();side.setObjectName('sidebar');side.setMinimumWidth(SIDEBAR_MIN);side.setMaximumWidth(SIDEBAR_MAX);s=QVBoxLayout(side);s.setContentsMargins(12,16,12,12);s.setSpacing(8)
-        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('4.1');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
+        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('4.2');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
         self.summary=QLabel('');self.summary.setObjectName('summary');self.summary.setWordWrap(True);s.addWidget(self.summary)
         self.search=QLineEdit();self.search.setPlaceholderText('Search accounts or groups…');self.search.setClearButtonEnabled(True);s.addWidget(self.search)
         self.list_hint=QLabel('MAILBOXES  ·  DRAG TO REORDER');self.list_hint.setObjectName('muted');s.addWidget(self.list_hint)
@@ -207,7 +209,7 @@ class Window(QMainWindow):
         self.stack=QStackedWidget();self.home=QWidget();h=QVBoxLayout(self.home);h.setContentsMargins(42,35,42,35);h.addStretch();headline=QLabel('Outlook and Gmail.\nOne workspace.');headline.setObjectName('hero');h.addWidget(headline);desc=QLabel('Organize accounts in groups and switch between mailboxes without mixing login sessions.');desc.setWordWrap(True);desc.setObjectName('description');h.addWidget(desc);h.addSpacing(20)
         for text,fn in [('＋ Add your first / next account',self.add_account)]:
             button=QPushButton(text);button.setMaximumWidth(300);button.setObjectName('accent' if text.startswith('＋') else '');button.clicked.connect(fn);h.addWidget(button)
-        info=QLabel('Unread badges read the visible Outlook Inbox folder automatically.\nGmail opens in a separate browser window. Unread counts are shown for Outlook mailboxes.');info.setWordWrap(True);info.setObjectName('muted');h.addSpacing(15);h.addWidget(info);h.addStretch();self.stack.addWidget(self.home);self.gmail_home=QWidget();gh=QVBoxLayout(self.gmail_home);gh.setContentsMargins(42,35,42,35);gh.addStretch();gtitle=QLabel('Gmail');gtitle.setObjectName('hero');gh.addWidget(gtitle);self.gmail_info=QLabel();self.gmail_info.setTextFormat(Qt.TextFormat.PlainText);self.gmail_info.setWordWrap(True);gh.addWidget(self.gmail_info);self.gmail_open=QPushButton('Open Gmail in its browser window');self.gmail_open.setObjectName('accent');self.gmail_open.clicked.connect(lambda:self.open_current_gmail());self.gmail_open.setMaximumWidth(350);gh.addWidget(self.gmail_open);gh.addStretch();self.stack.addWidget(self.gmail_home);b.addWidget(self.stack,1);self.status=QLabel('Ready');self.status.setObjectName('status');self.status.setTextFormat(Qt.TextFormat.PlainText);b.addWidget(self.status);self.splitter.addWidget(body);self.splitter.setStretchFactor(0,0);self.splitter.setStretchFactor(1,1);self.splitter.splitterMoved.connect(self.sidebar_resized)
+        info=QLabel('Outlook Inbox counts are read from its web view. Gmail connects through Google OAuth and synchronizes through the Gmail API.');info.setWordWrap(True);info.setObjectName('muted');h.addSpacing(15);h.addWidget(info);h.addStretch();self.stack.addWidget(self.home);b.addWidget(self.stack,1);self.status=QLabel('Ready');self.status.setObjectName('status');self.status.setTextFormat(Qt.TextFormat.PlainText);b.addWidget(self.status);self.splitter.addWidget(body);self.splitter.setStretchFactor(0,0);self.splitter.setStretchFactor(1,1);self.splitter.splitterMoved.connect(self.sidebar_resized)
     def restore_sidebar(self):
         if self.ws.data['sidebar_collapsed']:
             self.side.hide();self.toggle_btn.setToolTip('Show mailbox sidebar')
@@ -303,13 +305,20 @@ class Window(QMainWindow):
             for g in self.ws.group_rows():
                 action=sub.addAction(g['name'],lambda checked=False,group=g['id']:self.move_mailbox(ident,group));action.setEnabled(g['id']!=gid)
             if self.account(ident)['kind']=='Outlook':menu.addAction('Unload web view (free memory)',lambda:self.unload(ident))
-            else:menu.addAction('Open Gmail window',lambda:self.launch_gmail(ident))
+            else:menu.addAction('Open Gmail website',lambda:self.launch_gmail(ident))
             menu.addAction('Remove from workspace…',lambda:self.remove_account(ident))
         menu.exec(self.list.viewport().mapToGlobal(pos))
     def edit_account(self,ident):
-        d=AccountDialog(self,self.account(ident))
+        old=self.account(ident)
+        if old['kind']=='Gmail' and self.gmail_jobs.busy(ident):QMessageBox.information(self,'Gmail','Wait for the current Gmail operation to finish.');return
+        d=AccountDialog(self,old)
         if d.exec():
             try:
+                if old['kind']=='Gmail' and old['email'].casefold()!=d.result_account['email'].casefold():
+                    if self.gmail_jobs.busy(ident):raise GmailError('Wait for Gmail synchronization to finish before changing the email.')
+                    self.gmail_jobs.disconnect(ident)
+                    panel=self.gmail_panels.get(ident)
+                    if panel:panel.clear();panel.loaded=False
                 self.ws.edit(d.result_account);self.rebuild();self.update_title()
                 if self.current==ident and d.result_account['kind']=='Gmail':self.switch(ident)
             except Exception as e:QMessageBox.warning(self,'Cannot edit',str(e))
@@ -323,9 +332,14 @@ class Window(QMainWindow):
         # Keep the profile alive until all pages are destroyed; disk sessions persist.
     def remove_account(self,ident):
         a=self.account(ident);path=gmail_profile_path(ident) if a['kind']=='Gmail' else profile_path(ident)
-        if QMessageBox.question(self,'Remove workspace mailbox',f'Remove {a["label"]} from this workspace?\nThis does not delete mail, sign out of the provider. Local browser data remains until you close the app and its browser windows and delete the profile folder.\nFolder: {path}')!=QMessageBox.StandardButton.Yes:return
-        self.unload(ident)
+        if a['kind']=='Gmail' and self.gmail_jobs.busy(ident):QMessageBox.information(self,'Gmail','Wait for the current Gmail operation to finish.');return
+        if QMessageBox.question(self,'Remove workspace mailbox',f'Remove {a["label"]} from this workspace?\nThis does not delete mail or revoke Google access. Gmail local API authorization is removed. Local browser data remains until you close the app and its browser windows and delete the profile folder.\nFolder: {path}')!=QMessageBox.StandardButton.Yes:return
         try:
+            if a['kind']=='Gmail':
+                self.gmail_jobs.disconnect(ident)
+                panel=self.gmail_panels.pop(ident,None)
+                if panel:self.stack.removeWidget(panel);panel.deleteLater()
+            self.unload(ident)
             self.ws.remove(ident);self.rebuild();next_id=startup_account(self.ws.accounts,self.ws.data['last'])
             if self.current is None and next_id:self.switch(next_id)
         except Exception as e:QMessageBox.warning(self,'Cannot remove',str(e))
@@ -360,8 +374,10 @@ class Window(QMainWindow):
         if not any(a['id']==ident for a in self.ws.accounts):return
         a=self.account(ident);self.current=ident;self.ws.data['last']=ident;self.save();self.update_title();self.address.show()
         if a['kind']=='Gmail':
-            self.stack.setCurrentWidget(self.gmail_home);self.gmail_info.setText(a['label']+'\n'+a['email']+'\n\nOpen Gmail in a dedicated Edge or Chrome window. Its own browser profile keeps your sign-in separate from other accounts. Read, compose, search, organize and manage mail in Gmail. Unread badges are unavailable for Gmail.');self.gmail_open.setEnabled(not self.offline);self.address.setText('https://mail.google.com/ · Separate browser profile');self.status.setText('Gmail · open a dedicated browser window');
-            for index,button in enumerate(self.nav):button.setEnabled(not self.offline and index in (0,1,2,5))
+            panel=self.gmail_panels.get(ident)
+            if panel is None:panel=GmailPanel(self,a,self.gmail_jobs);self.gmail_panels[ident]=panel;self.stack.addWidget(panel)
+            self.stack.setCurrentWidget(panel);self.address.setText('Gmail API · Native mailbox');self.status.setText('Gmail · background Inbox unread synchronization');panel.activate(a)
+            for index,button in enumerate(self.nav):button.setEnabled(not self.offline and index in (0,1,2,4,5))
         else:
             v=self.ensure_view(ident);self.stack.setCurrentWidget(v);self.update_url(ident,v.url());[x.setEnabled(not self.offline) for x in self.nav];self.poll_web(ident)
         self.list.clearSelection()
@@ -397,10 +413,13 @@ class Window(QMainWindow):
     def go(self,section):
         if not self.current or self.offline:return
         a=self.account(self.current)
-        if a['kind']=='Gmail':self.launch_gmail(self.current,{'mail':GMAIL_URL,'calendar':'https://calendar.google.com/','people':'https://contacts.google.com/'}[section])
+        if a['kind']=='Gmail':
+            if section=='mail':self.gmail_panels[self.current].reload()
+            else:self.launch_gmail(self.current,{'calendar':'https://calendar.google.com/','people':'https://contacts.google.com/'}[section])
         else:self.views[self.current].setUrl(QUrl(account_url(a,section)))
     def web_action(self,action):
         if self.current in self.views and not self.offline:getattr(self.views[self.current],action)()
+        elif self.current in self.gmail_panels and action=='reload' and not self.offline:self.gmail_panels[self.current].reload()
     def external(self):
         if self.current and not self.offline:
             a=self.account(self.current)
@@ -442,14 +461,16 @@ class Window(QMainWindow):
         self.render_badges()
     def poll_badges(self):
         for ident in list(self.views):self.poll_web(ident)
+        if not self.offline and not self.exiting:self.gmail_jobs.poll(self.ws.accounts)
         self.render_badges()
     def render_badges(self):
         counts=[];stale_counts=[];values={};now=time.monotonic()
         for a in self.ws.accounts:
             ident=a['id']
-            if a.get('kind')=='Gmail':n,source=None,'Gmail unread sync unavailable; open Gmail to see its unread count'
+            if a.get('kind')=='Gmail':
+                jobs=getattr(self,'gmail_jobs',None);n,source=gmail_badge(jobs.samples.get(ident) if jobs else None,jobs.reports.get(ident) if jobs else 'not connected',now)
             else:n,source=stable_badge(self.web_badges.get(ident),self.badges,a['email'],now,self.web_reports.get(ident,{}).get('state'))
-            if source==STALE_SOURCE:stale_counts.append(n)
+            if source==STALE_SOURCE or source=='Last known Gmail count (not live)':stale_counts.append(n)
             else:counts.append(n)
             values[ident]=(a,n,source)
         for i in range(self.list.count()):
@@ -457,7 +478,10 @@ class Window(QMainWindow):
             if ident not in values:continue
             a,n,source=values[ident];badge,kind=stable_sidebar_badge(n,source)
             item.setData(BADGE_ROLE,badge);item.setData(BADGE_KIND_ROLE,kind)
-            item.setToolTip(a['label']+' · '+a.get('kind','Outlook')+'\n'+(a['email'] or 'No email label')+'\nInbox unread: '+('Unavailable' if n is None else str(n))+' · '+source+(' · sampled '+str(max(0,int(now-self.web_badges[ident][1])))+'s ago' if ident in self.web_badges and source in (STALE_SOURCE,'Outlook web') else '')+'\nWeb check: '+self.web_reports.get(ident,{}).get('state','not checked'))
+            if a.get('kind')=='Gmail':
+                jobs=getattr(self,'gmail_jobs',None);sample=jobs.samples.get(ident) if jobs else None;report=jobs.reports.get(ident,'not checked') if jobs else 'not checked';detail='Gmail API check: '+report
+            else:sample=self.web_badges.get(ident);detail='Web check: '+self.web_reports.get(ident,{}).get('state','not checked')
+            item.setToolTip(a['label']+' · '+a.get('kind','Outlook')+'\n'+(a['email'] or 'No email label')+'\nInbox unread: '+('Unavailable' if n is None else str(n))+' · '+source+(' · sampled '+str(max(0,int(now-sample[1])))+'s ago' if sample else '')+'\n'+detail)
         self.update_desktop_badges(unread_state(counts,stale_counts))
         self.summary.setText(summary_text(counts,stale_counts));self.summary.setToolTip('Inbox totals across all accounts, including last-known values. * Some counts are not live. '+str(len(stale_counts))+' last known; '+str(counts.count(None))+' unavailable. Hover an account for details.')
     def update_desktop_badges(self,state,force=False):
@@ -478,7 +502,7 @@ class Window(QMainWindow):
         d=QDialog(self);d.setWindowTitle('Workspace settings');d.setMinimumWidth(455);l=QVBoxLayout(d);l.setContentsMargins(20,18,20,18);l.setSpacing(12);opts={};heading=QLabel('Preferences');heading.setObjectName('heading');l.addWidget(heading)
         for key,label in [('dark','Dark workspace appearance'),('tray','Hide workspace to system tray when closing'),('startup','Open workspace at Windows sign-in'),('block_ads','Block Outlook web advertisements (experimental)'),('preload_mailboxes','Load Outlook mailboxes in background at startup (uses more memory)')]:
             c=QCheckBox(label);c.setChecked(self.ws.data[key]);l.addWidget(c);opts[key]=c
-        note=QLabel('Taskbar and tray badges show the total available Outlook Inbox count. Gmail counts are not yet supported. If Outlook stops loading with ad blocking enabled, turn it off and refresh. Outlook web pages use their own theme settings.');note.setWordWrap(True);l.addWidget(note);buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject);l.addWidget(buttons)
+        note=QLabel('Taskbar and tray badges show available Outlook and Gmail Inbox unread counts. Gmail checks run every 30 seconds for connected accounts, even when hidden. If Outlook stops loading with ad blocking enabled, turn it off and refresh. Outlook web pages use their own theme settings.');note.setWordWrap(True);l.addWidget(note);buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject);l.addWidget(buttons)
         result=d.exec()
         if result:
             try:
@@ -492,7 +516,7 @@ class Window(QMainWindow):
     def quit(self):self.exiting=True;self.close()
     def closeEvent(self,event):
         if not self.exiting and self.ws.data['tray'] and self.tray.isVisible():event.ignore();self.hide();return
-        self.exiting=True;self.save();self.tray.hide()
+        self.exiting=True;self.gmail_jobs.close();self.save();self.tray.hide()
         if self.taskbar_ready:set_overlay(int(self.winId()),'','')
         for ident in list(self.views):
             for w in list(self.popups.get(ident,[])):w.close()
@@ -500,14 +524,14 @@ class Window(QMainWindow):
         event.accept();QTimer.singleShot(0,QApplication.instance().quit)
 
 def main():
-    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 4.1');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
+    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 4.2');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
     if not lock.tryLock(0):QMessageBox.information(None,'Outlook Hub','The workspace is already running. Check your taskbar or system tray.');return 0
     offline='--offline' in sys.argv
     if offline:
         with tempfile.TemporaryDirectory(prefix='outlookhub-preview-') as tmp:
             ws=Workspace(Path(tmp)/'preview.json')
             g=ws.add_group('Projects');h=ws.add_group('Personal');ws.add(new_account('Work Outlook','work@example.test','Outlook',COLORS[0],g,'Work / school'));ws.add(new_account('Personal Outlook','personal@example.test','Outlook',COLORS[1],h));ws.add(new_account('Sample Gmail','gmail@example.test','Gmail',COLORS[2],h))
-            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 4.1 · Offline demo (sample counts)');w.show();return app.exec()
+            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 4.2 · Offline demo (sample counts)');w.show();return app.exec()
     w=Window(Workspace());w.show();return app.exec()
 
 if __name__=='__main__':sys.exit(main())

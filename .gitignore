@@ -241,3 +241,9 @@ dist/
 
 # Gmail per-account browser profiles (contains private sessions)
 gmail-profiles-v3/
+
+# Gmail native OAuth: private local authorization and imported client JSON
+gmail-api-v4/
+client_secret*.json
+credentials*.json
+client*.json

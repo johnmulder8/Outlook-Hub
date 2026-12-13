@@ -7,12 +7,13 @@ from web_tools import (choose_badge, stable_badge, stable_sidebar_badge,
                        STALE_SOURCE, WEB_FRESH_SECONDS, is_outlook_mail, OUTLOOK_HOSTS)
 from workspace import summary_text, preload_targets
 from icon_badges import unread_state
+from gmail_api import gmail_badge
 
 # Exercise the actual Window methods without importing Qt in an offline environment.
 tree=ast.parse(Path(__file__).with_name('shell.py').read_text(encoding='utf-8'))
 window=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='Window')
 names={'render_badges','invalidate_web','update_url','preload'}
-ns=dict(time=time,stable_badge=stable_badge,stable_sidebar_badge=stable_sidebar_badge,
+ns=dict(time=time,gmail_badge=gmail_badge,stable_badge=stable_badge,stable_sidebar_badge=stable_sidebar_badge,
         STALE_SOURCE=STALE_SOURCE,unread_state=unread_state,summary_text=summary_text,ROLE=0,BADGE_ROLE=1,
         BADGE_KIND_ROLE=2,is_outlook_mail=is_outlook_mail,OUTLOOK_HOSTS=OUTLOOK_HOSTS,
         display_url=lambda u:u.path())
@@ -80,7 +81,12 @@ class StabilityTests(unittest.TestCase):
     def test_group_header_and_gmail_do_not_use_graph(self):
         self.w.ws.accounts[1]['kind']='Gmail';self.w.badges['b@example.test']=99;self.items.insert(0,Item(None))
         with patch('time.monotonic',return_value=101):self.w.render_badges()
-        self.assertIsNone(self.items[0].data(1));self.assertEqual(self.items[2].data(2),'unknown');self.assertIn('Gmail unread sync unavailable',self.items[2].tip);self.assertEqual(self.w.summary.text,'3 accounts · 1 unread*')
+        self.assertIsNone(self.items[0].data(1));self.assertEqual(self.items[2].data(2),'unknown');self.assertIn('Gmail not connected',self.items[2].tip);self.assertEqual(self.w.summary.text,'3 accounts · 1 unread*')
+    def test_gmail_included_in_desktop_total_and_stale(self):
+        self.w.ws.accounts[1]['kind']='Gmail';self.w.gmail_jobs=SimpleNamespace(samples={'b':(5,100)},reports={'b':'ok'})
+        self.render(101);self.assertEqual(self.items[1].data(1),'5');self.assertEqual(self.w.icon_state.total,6);self.assertIn('Gmail API',self.items[1].tip)
+        self.w.gmail_jobs.reports['b']='sync failed';self.render(102);self.assertEqual(self.w.icon_state.total,6);self.assertEqual(self.w.icon_state.stale,1)
+        self.w.gmail_jobs.reports['b']='authorization required';self.render(103);self.assertEqual(self.w.icon_state.total,1);self.assertEqual(self.items[1].data(2),'unknown')
     def test_desktop_total_tracks_hidden_and_removed_accounts(self):
         self.w.web_badges["a"]=(4,100);self.render(101);self.assertEqual(self.w.icon_state.total,5)
         self.w.current="b";self.render(125);self.assertEqual(self.w.icon_state.total,5)
