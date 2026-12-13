@@ -238,3 +238,6 @@ accounts*.json
 *.log
 build/
 dist/
+
+# Gmail per-account browser profiles (contains private sessions)
+gmail-profiles-v3/

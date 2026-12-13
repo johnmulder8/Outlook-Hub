@@ -1,9 +1,11 @@
-"""Outlook Hub 3.6 — independent Chromium profiles plus Graph management companion."""
+"""Outlook Hub 3.7 — independent Chromium profiles plus Graph management companion."""
 import sys, os, uuid, html, tempfile, time
 from pathlib import Path
 from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account, profile_path,
-                       outlook_url, read_badges, badge_text, launch_args, startup,
+                       account_url, PROVIDERS, UNGROUPED, gmail_profile_path, read_badges, badge_text, launch_args, startup,
                        SIDEBAR_MIN, SIDEBAR_MAX, sidebar_width, account_matches, startup_account, summary_text, preload_targets)
+
+from gmail_browser import open_gmail, GMAIL_URL
 
 from web_tools import (is_outlook_mail, block_ad_request, page_script, decode_report,
                        stable_badge, stable_sidebar_badge, STALE_SOURCE, WEB_REQUEST_TIMEOUT, OUTLOOK_HOSTS)
@@ -14,18 +16,20 @@ if '--manager' in sys.argv:
     manager.main()
     sys.exit(0)
 
-from PySide6.QtCore import Qt, QUrl, QTimer, QProcess, QLockFile, QSize, QRect
-from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QDesktopServices, QAction
+from PySide6.QtCore import Qt, QUrl, QTimer, QProcess, QLockFile, QSize, QRect, QMimeData
+from PySide6.QtGui import QIcon, QPixmap, QPainter, QColor, QDesktopServices, QAction, QDrag, QPen
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,
     QPushButton,QListWidget,QListWidgetItem,QAbstractItemView,QStackedWidget,QDialog,QFormLayout,
     QLineEdit,QComboBox,QDialogButtonBox,QMessageBox,QFileDialog,QMenu,QSystemTrayIcon,QCheckBox,
-    QToolButton,QSplitter,QFrame,QSizePolicy,QStyledItemDelegate,QStyleOptionViewItem,QStyle)
+    QInputDialog,QToolButton,QSplitter,QFrame,QSizePolicy,QStyledItemDelegate,QStyleOptionViewItem,QStyle)
 from PySide6.QtWebEngineCore import QWebEngineProfile,QWebEnginePage,QWebEngineSettings,QWebEngineUrlRequestInterceptor,QWebEngineUrlRequestInfo,QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 ROLE=Qt.ItemDataRole.UserRole
 BADGE_ROLE=int(ROLE)+1
 BADGE_KIND_ROLE=int(ROLE)+2
+GROUP_ROLE=int(ROLE)+3
+ACCOUNT_MIME="application/x-outlookhub-account"
 
 def display_url(url):
     if url.scheme() in ('http','https'):
@@ -39,17 +43,24 @@ def icon_for(text,color):
     p=QPixmap(48,48);p.fill(Qt.GlobalColor.transparent);q=QPainter(p);q.setRenderHint(QPainter.RenderHint.Antialiasing);q.setBrush(QColor(color));q.setPen(Qt.PenStyle.NoPen);q.drawRoundedRect(2,2,44,44,12,12);q.setPen(QColor('white'));font=q.font();font.setBold(True);font.setPixelSize(17);q.setFont(font);q.drawText(p.rect(),Qt.AlignmentFlag.AlignCenter,text[:2].upper());q.end();return QIcon(p)
 
 class AccountDialog(QDialog):
-    def __init__(self,parent,account=None):
-        super().__init__(parent);self.account=account;self.setWindowTitle('Edit mailbox' if account else 'Add Outlook mailbox');self.setMinimumWidth(440)
-        form=QFormLayout(self);self.label=QLineEdit(account['label'] if account else '');self.email=QLineEdit(account['email'] if account else '');self.email.setPlaceholderText('Optional · for Graph fallback');self.kind=QComboBox();self.kind.addItems(list(URLS));self.color=QComboBox()
+    def __init__(self,parent,account=None,group=UNGROUPED):
+        super().__init__(parent);self.account=account;self.setWindowTitle('Edit mailbox' if account else 'Add mailbox');self.setMinimumWidth(440)
+        form=QFormLayout(self);self.label=QLineEdit(account['label'] if account else '');self.email=QLineEdit(account['email'] if account else '');self.email.setPlaceholderText('Optional email label');self.kind=QComboBox();self.kind.addItems(PROVIDERS);self.route=QComboBox();self.route.addItems(list(URLS));self.group=QComboBox();self.color=QComboBox()
+        for g in parent.ws.group_rows():self.group.addItem(g['name'],g['id'])
+        self.group.setCurrentIndex(max(0,self.group.findData(account['group'] if account else group)))
         for i,c in enumerate(COLORS):self.color.addItem(icon_for('•',c),['Blue','Teal','Violet','Amber','Rose','Slate'][i],c)
-        if account:self.kind.setCurrentText(account['kind']);self.kind.setEnabled(False);self.color.setCurrentIndex(COLORS.index(account['color']))
-        form.addRow('Display name',self.label);form.addRow('Email address',self.email);form.addRow('Account type',self.kind);form.addRow('Icon color',self.color)
-        note=QLabel('Sign in on the real Outlook page. Each mailbox has its own local browser profile. The email label does not verify the signed-in identity.');note.setWordWrap(True);form.addRow(note)
+        if account:self.kind.setCurrentText(account['kind']);self.kind.setEnabled(False);self.route.setCurrentText(account.get('outlook_mode','Personal'));self.route.setEnabled(False);self.color.setCurrentIndex(COLORS.index(account['color']))
+        form.addRow('Display name',self.label);form.addRow('Email address',self.email);form.addRow('Account type',self.kind);form.addRow('Outlook sign-in route',self.route);form.addRow('Group',self.group);form.addRow('Icon color',self.color)
+        self.note=QLabel();self.note.setWordWrap(True);form.addRow(self.note)
+        def provider_changed(*_):
+            is_outlook=self.kind.currentText()=='Outlook';self.route.setVisible(is_outlook);form.labelForField(self.route).setVisible(is_outlook)
+            self.note.setText('Outlook opens inside the hub with an independent local profile. Email is a label, not identity verification.' if is_outlook else 'Gmail opens in a dedicated Edge or Chrome browser window with its own profile. Sign in there; unread sync is not available for Gmail in this version.')
+        self.kind.currentTextChanged.connect(provider_changed);provider_changed()
         buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(self.validate);buttons.rejected.connect(self.reject);form.addRow(buttons)
     def validate(self):
         try:
-            self.result_account=(clean_account(dict(self.account,label=self.label.text(),email=self.email.text(),color=self.color.currentData())) if self.account else new_account(self.label.text(),self.email.text(),self.kind.currentText(),self.color.currentData()));self.accept()
+            details=dict(label=self.label.text(),email=self.email.text(),color=self.color.currentData(),group=self.group.currentData())
+            self.result_account=clean_account(dict(self.account,**details)) if self.account else new_account(kind=self.kind.currentText(),outlook_mode=self.route.currentText(),**details);self.accept()
         except ValueError as e:QMessageBox.warning(self,'Mailbox details',str(e))
 
 class AdInterceptor(QWebEngineUrlRequestInterceptor):
@@ -100,18 +111,58 @@ class AccountDelegate(QStyledItemDelegate):
         painter.setPen(QColor(fg));font=painter.font();font.setPixelSize(11);font.setBold(True);painter.setFont(font);painter.drawText(r,Qt.AlignmentFlag.AlignCenter,badge);painter.restore()
 
 class AccountList(QListWidget):
+    """Flat list with group headers; only account rows can be dragged.
+    Custom MIME prevents Qt from deleting the source row after a move.
+    """
+    def __init__(self,*args):
+        super().__init__(*args);self.drop_hint=None;self.setDropIndicatorShown(False)
+    def startDrag(self,actions):
+        item=self.currentItem();ident=item.data(ROLE) if item else None
+        if not ident or self.window().search.text().strip():return
+        mime=QMimeData();mime.setData(ACCOUNT_MIME,ident.encode('ascii'));drag=QDrag(self);drag.setMimeData(mime);drag.exec(Qt.DropAction.MoveAction);self.drop_hint=None;self.viewport().update()
+    def allowed(self,event):
+        return event.source() is self and event.mimeData().hasFormat(ACCOUNT_MIME) and not self.window().search.text().strip()
+    def dragEnterEvent(self,event):
+        if self.allowed(event):event.setDropAction(Qt.DropAction.MoveAction);event.accept()
+        else:event.ignore()
+    def target(self,event):
+        pos=event.position().toPoint();item=self.itemAt(pos)
+        if not item:return None
+        return item,self.visualItemRect(item),pos.y()>self.visualItemRect(item).center().y()
+    def dragMoveEvent(self,event):
+        if self.allowed(event):
+            y=event.position().toPoint().y();bar=self.verticalScrollBar()
+            if y<20:bar.setValue(bar.value()-bar.singleStep())
+            elif y>self.viewport().height()-20:bar.setValue(bar.value()+bar.singleStep())
+        target=self.target(event) if self.allowed(event) else None
+        self.drop_hint=(target[1],target[2],not target[0].data(ROLE)) if target else None;self.viewport().update()
+        if target:event.setDropAction(Qt.DropAction.MoveAction);event.accept()
+        else:event.ignore()
+    def dragLeaveEvent(self,event):
+        self.drop_hint=None;self.viewport().update();event.accept()
+    def paintEvent(self,event):
+        super().paintEvent(event)
+        if self.drop_hint:
+            rect,after,header=self.drop_hint;p=QPainter(self.viewport());p.setPen(QPen(QColor('#3478f6'),2))
+            if header:p.drawRect(rect.adjusted(1,1,-2,-2))
+            else:
+                y=rect.bottom() if after else rect.top();p.drawLine(rect.left()+2,y,rect.right()-2,y)
+            p.end()
     def dropEvent(self,event):
-        super().dropEvent(event)
-        self.window().reordered()
+        target=self.target(event) if self.allowed(event) else None;self.drop_hint=None;self.viewport().update()
+        if not target:event.ignore();return
+        item,_,after=target;ident=bytes(event.mimeData().data(ACCOUNT_MIME)).decode('ascii');group=item.data(GROUP_ROLE);other=item.data(ROLE)
+        if self.window().move_mailbox(ident,group,other,after):event.setDropAction(Qt.DropAction.MoveAction);event.accept()
+        else:event.ignore()
 
 class Window(QMainWindow):
     def __init__(self,workspace,offline=False):
-        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.manager=QProcess(self);self.manager.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels);self.bridge=ROOT/('badges-'+uuid.uuid4().hex+'.json');self.manager.readyReadStandardOutput.connect(lambda:self.manager.readAllStandardOutput());self.manager.finished.connect(self.manager_finished);self.manager.errorOccurred.connect(lambda _:self.status.setText('Advanced manager could not start: '+self.manager.errorString()));self.setWindowTitle('Outlook Hub 3.6');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
+        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.manager=QProcess(self);self.manager.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels);self.bridge=ROOT/('badges-'+uuid.uuid4().hex+'.json');self.manager.readyReadStandardOutput.connect(lambda:self.manager.readAllStandardOutput());self.manager.finished.connect(self.manager_finished);self.manager.errorOccurred.connect(lambda _:self.status.setText('Advanced manager could not start: '+self.manager.errorString()));self.setWindowTitle('Outlook Hub 3.7');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open Outlook Hub',self.restore);menu.addAction('Advanced mail manager',self.open_manager);menu.addAction('Exit',self.quit);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda r:self.restore() if r==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
         self.timer=QTimer(self);self.timer.timeout.connect(self.poll_badges);self.timer.start(3000)
         self.fast_timer=QTimer(self);self.fast_timer.timeout.connect(self.poll_active);self.fast_timer.start(1000)
-        if self.ws.warning:QMessageBox.warning(self,'Workspace settings',self.ws.warning);self.add_btn.setEnabled(False)
+        if self.ws.warning:QMessageBox.warning(self,'Workspace settings',self.ws.warning);self.add_btn.setEnabled(False);self.group_btn.setEnabled(False)
         else:
             initial=startup_account(self.ws.accounts,self.ws.data['last'])
             if initial:QTimer.singleShot(0,lambda:self.switch(initial))
@@ -128,17 +179,18 @@ class Window(QMainWindow):
         self.summary=QLabel('');self.summary.setObjectName('muted');self.summary.setWordWrap(True);s.addWidget(self.summary)
         self.search=QLineEdit();self.search.setPlaceholderText('Search accounts…');self.search.setClearButtonEnabled(True);s.addWidget(self.search)
         self.list_hint=QLabel('MAILBOXES  ·  DRAG TO REORDER');self.list_hint.setObjectName('muted');s.addWidget(self.list_hint)
-        self.list=AccountList();self.list.setObjectName('accounts');self.list.setItemDelegate(AccountDelegate(self.list));self.list.setIconSize(QSize(38,38));self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove);self.list.setDefaultDropAction(Qt.DropAction.MoveAction);self.list.itemClicked.connect(lambda i:self.switch(i.data(ROLE)));self.list.itemActivated.connect(lambda i:self.switch(i.data(ROLE)));self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);self.list.customContextMenuRequested.connect(self.account_menu);s.addWidget(self.list,1);self.search.textChanged.connect(self.filter_accounts)
-        self.add_btn=QPushButton('+   Add Outlook account');self.add_btn.setObjectName('accent');self.add_btn.clicked.connect(self.add_account);s.addWidget(self.add_btn)
+        self.list=AccountList();self.list.setObjectName('accounts');self.list.setItemDelegate(AccountDelegate(self.list));self.list.setIconSize(QSize(38,38));self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove);self.list.setDefaultDropAction(Qt.DropAction.MoveAction);self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection);self.list.itemClicked.connect(self.activate_row);self.list.itemActivated.connect(lambda i:self.switch(i.data(ROLE)) if i.data(ROLE) else None);self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);self.list.customContextMenuRequested.connect(self.account_menu);s.addWidget(self.list,1);self.search.textChanged.connect(self.filter_accounts)
+        self.group_btn=QPushButton('+   Add group');self.group_btn.clicked.connect(self.add_group);s.addWidget(self.group_btn)
+        self.add_btn=QPushButton('+   Add account');self.add_btn.setObjectName('accent');self.add_btn.clicked.connect(self.add_account);s.addWidget(self.add_btn)
         self.settings_btn=QPushButton('⚙   Settings');self.settings_btn.clicked.connect(self.settings);s.addWidget(self.settings_btn);self.splitter.addWidget(side)
         body=QWidget();b=QVBoxLayout(body);b.setContentsMargins(0,0,0,0);b.setSpacing(0);bar=QWidget();bar.setObjectName('toolbar');top=QHBoxLayout(bar);top.setContentsMargins(15,10,15,10);self.toggle_btn=QToolButton();self.toggle_btn.setText('☰');self.toggle_btn.setAccessibleName('Toggle mailbox sidebar');self.toggle_btn.setToolTip('Hide or show mailbox sidebar');self.toggle_btn.clicked.connect(self.toggle_sidebar);top.addWidget(self.toggle_btn);self.title=QLabel('Your workspace');self.title.setTextFormat(Qt.TextFormat.PlainText);self.title.setObjectName('heading');top.addWidget(self.title);top.addStretch();self.nav=[]
         for label,fn in [('Mail',lambda:self.go('mail')),('Calendar',lambda:self.go('calendar')),('Contacts',lambda:self.go('people')),('←',lambda:self.web_action('back')),('↻',lambda:self.web_action('reload')),('Browser',self.external)]:
             button=QPushButton(label);button.clicked.connect(fn);top.addWidget(button);self.nav.append(button)
         b.addWidget(bar);self.address=QLabel('');self.address.setObjectName('address');self.address.setTextFormat(Qt.TextFormat.PlainText);self.address.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred);self.address.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);b.addWidget(self.address)
-        self.stack=QStackedWidget();self.home=QWidget();h=QVBoxLayout(self.home);h.setContentsMargins(42,35,42,35);h.addStretch();headline=QLabel('All your Outlook accounts.\nOne workspace.');headline.setObjectName('hero');h.addWidget(headline);desc=QLabel('Switch mailboxes from the sidebar without mixing login sessions.\nOpen Settings to access advanced cross-account management.');desc.setWordWrap(True);desc.setObjectName('description');h.addWidget(desc);h.addSpacing(20)
+        self.stack=QStackedWidget();self.home=QWidget();h=QVBoxLayout(self.home);h.setContentsMargins(42,35,42,35);h.addStretch();headline=QLabel('Outlook and Gmail.\nOne workspace.');headline.setObjectName('hero');h.addWidget(headline);desc=QLabel('Switch mailboxes from the sidebar without mixing login sessions.\nOpen Settings to access advanced cross-account management.');desc.setWordWrap(True);desc.setObjectName('description');h.addWidget(desc);h.addSpacing(20)
         for text,fn in [('＋ Add your first / next account',self.add_account)]:
             button=QPushButton(text);button.setMaximumWidth(300);button.setObjectName('accent' if text.startswith('＋') else '');button.clicked.connect(fn);h.addWidget(button)
-        info=QLabel('Unread badges read the visible Outlook Inbox folder automatically.\nGraph is optional for unread counts and required for advanced management.');info.setWordWrap(True);info.setObjectName('muted');h.addSpacing(15);h.addWidget(info);h.addStretch();self.stack.addWidget(self.home);b.addWidget(self.stack,1);self.status=QLabel('Ready');self.status.setObjectName('status');self.status.setTextFormat(Qt.TextFormat.PlainText);b.addWidget(self.status);self.splitter.addWidget(body);self.splitter.setStretchFactor(0,0);self.splitter.setStretchFactor(1,1);self.splitter.splitterMoved.connect(self.sidebar_resized)
+        info=QLabel('Unread badges read the visible Outlook Inbox folder automatically.\nGmail opens in a separate browser window. Graph features are Outlook-only.');info.setWordWrap(True);info.setObjectName('muted');h.addSpacing(15);h.addWidget(info);h.addStretch();self.stack.addWidget(self.home);self.gmail_home=QWidget();gh=QVBoxLayout(self.gmail_home);gh.setContentsMargins(42,35,42,35);gh.addStretch();gtitle=QLabel('Gmail');gtitle.setObjectName('hero');gh.addWidget(gtitle);self.gmail_info=QLabel();self.gmail_info.setTextFormat(Qt.TextFormat.PlainText);self.gmail_info.setWordWrap(True);gh.addWidget(self.gmail_info);self.gmail_open=QPushButton('Open Gmail in its browser window');self.gmail_open.setObjectName('accent');self.gmail_open.clicked.connect(lambda:self.open_current_gmail());self.gmail_open.setMaximumWidth(350);gh.addWidget(self.gmail_open);gh.addStretch();self.stack.addWidget(self.gmail_home);b.addWidget(self.stack,1);self.status=QLabel('Ready');self.status.setObjectName('status');self.status.setTextFormat(Qt.TextFormat.PlainText);b.addWidget(self.status);self.splitter.addWidget(body);self.splitter.setStretchFactor(0,0);self.splitter.setStretchFactor(1,1);self.splitter.splitterMoved.connect(self.sidebar_resized)
     def restore_sidebar(self):
         if self.ws.data['sidebar_collapsed']:
             self.side.hide();self.toggle_btn.setToolTip('Show mailbox sidebar')
@@ -153,12 +205,16 @@ class Window(QMainWindow):
             self.ws.data['sidebar_width']=sidebar_width(self.splitter.sizes()[0]);self.save()
     def filter_accounts(self,*_):
         query=self.search.text();filtering=bool(query.strip());visible=0
-        lookup={a['id']:a for a in self.ws.accounts}
+        lookup={a['id']:a for a in self.ws.accounts};groups={g['id']:g for g in self.ws.group_rows()}
+        matches={a['id']:account_matches(a,query) or (filtering and all(w in groups[a['group']]['name'].casefold() for w in query.casefold().split())) for a in self.ws.accounts}
         for i in range(self.list.count()):
-            item=self.list.item(i);match=account_matches(lookup[item.data(ROLE)],query);item.setHidden(not match);visible+=int(match)
+            item=self.list.item(i);ident=item.data(ROLE);group=item.data(GROUP_ROLE)
+            if ident:
+                match=matches[ident];item.setHidden(not match or (not filtering and groups[group]['collapsed']));visible+=int(match)
+            else:item.setHidden(filtering and not any(matches[a['id']] for a in self.ws.accounts if a['group']==group))
         self.list.setDragDropMode(QAbstractItemView.DragDropMode.NoDragDrop if filtering else QAbstractItemView.DragDropMode.InternalMove)
         self.list.setDefaultDropAction(Qt.DropAction.MoveAction)
-        self.list_hint.setText(f'{visible} MATCHING ACCOUNT'+('S' if visible!=1 else '')+' · CLEAR SEARCH TO REORDER' if filtering else 'MAILBOXES  ·  DRAG TO REORDER')
+        self.list_hint.setText(f'{visible} MATCHING ACCOUNT'+('S' if visible!=1 else '')+' · CLEAR SEARCH TO MOVE' if filtering else 'GROUPS · DRAG ACCOUNTS TO MOVE')
         self.list_hint.setWordWrap(True)
     def apply_theme(self):
         dark=self.ws.data['dark'];bg,side,panel,fg,muted,line,hover=('#131720','#1c2330','#242e3d','#edf2fb','#9caec5','#364457','#303e52') if dark else ('#f7f9fc','#e9eff7','#ffffff','#172b45','#526780','#cbd7e6','#dbe8f8')
@@ -169,29 +225,62 @@ class Window(QMainWindow):
     def account(self,ident):return next(a for a in self.ws.accounts if a['id']==ident)
     def rebuild(self):
         self.list.clear()
-        for a in self.ws.accounts:
-            i=QListWidgetItem(icon_for(''.join(x[0] for x in a['label'].split()[:2]),a['color']),a['label']);i.setData(ROLE,a['id']);i.setToolTip(a['label']+'\n'+(a['email'] or 'No Graph username linked'));self.list.addItem(i)
+        for group in self.ws.group_rows():
+            gid=group['id'];accounts=[a for a in self.ws.accounts if a['group']==gid]
+            header=QListWidgetItem(('▸ ' if group['collapsed'] else '▾ ')+group['name']+f'  ({len(accounts)})');header.setData(GROUP_ROLE,gid);header.setFlags(Qt.ItemFlag.ItemIsEnabled|Qt.ItemFlag.ItemIsSelectable|Qt.ItemFlag.ItemIsDropEnabled);font=header.font();font.setBold(True);header.setFont(font);header.setToolTip('Click to expand/collapse. Right-click for group management. Drop an account here to move it to the end of this group.');self.list.addItem(header)
+            for a in accounts:
+                i=QListWidgetItem(icon_for('G' if a['kind']=='Gmail' else 'O',a['color']),a['label']);i.setData(ROLE,a['id']);i.setData(GROUP_ROLE,gid);i.setFlags(i.flags()|Qt.ItemFlag.ItemIsDragEnabled|Qt.ItemFlag.ItemIsDropEnabled);self.list.addItem(i)
         self.poll_badges();self.filter_accounts()
         for i in range(self.list.count()):
-            if self.list.item(i).data(ROLE)==self.current:self.list.setCurrentRow(i);break
-    def reordered(self,*_):
-        if self.search.text().strip():return
-        try:self.ws.reorder([self.list.item(i).data(ROLE) for i in range(self.list.count())])
-        except Exception as e:self.status.setText(str(e))
-    def add_account(self):
+            if self.current and self.list.item(i).data(ROLE)==self.current and not self.list.item(i).isHidden():self.list.setCurrentRow(i);break
+    def activate_row(self,item):
+        ident=item.data(ROLE)
+        if ident:self.switch(ident)
+        elif not self.search.text().strip():self.group_action(self.ws.toggle_group,item.data(GROUP_ROLE))
+    def group_action(self,fn,*args):
+        try:fn(*args);self.rebuild()
+        except Exception as e:QMessageBox.warning(self,'Group management',str(e))
+    def add_group(self):
         if self.ws.warning:return
-        d=AccountDialog(self)
+        name,ok=QInputDialog.getText(self,'Add group','Group name')
+        if ok:self.group_action(self.ws.add_group,name)
+    def rename_group(self,gid):
+        g=next(g for g in self.ws.groups if g['id']==gid);name,ok=QInputDialog.getText(self,'Rename group','Group name',text=g['name'])
+        if ok:self.group_action(self.ws.rename_group,gid,name)
+    def delete_group(self,gid):
+        if QMessageBox.question(self,'Delete group','Move all accounts in this group to Ungrouped and delete the group? No mailbox or login session will be deleted.')==QMessageBox.StandardButton.Yes:self.group_action(self.ws.delete_group,gid)
+    def move_mailbox(self,ident,gid,target=None,after=False):
+        try:self.ws.move_account(ident,gid,target,after);self.rebuild();return True
+        except Exception as e:QMessageBox.warning(self,'Cannot move account',str(e));return False
+    def add_account(self,group=UNGROUPED):
+        if self.ws.warning:return
+        if not isinstance(group,str):group=UNGROUPED
+        d=AccountDialog(self,group=group)
         if d.exec():
             try:self.ws.add(d.result_account);self.search.clear();self.rebuild();self.switch(d.result_account['id'])
             except Exception as e:QMessageBox.warning(self,'Cannot add mailbox',str(e))
     def account_menu(self,pos):
-        item=self.list.itemAt(pos)
-        if not item:return
-        ident=item.data(ROLE);menu=QMenu(self);menu.addAction('Edit name / email / color',lambda:self.edit_account(ident));menu.addAction('Unload web view (free memory)',lambda:self.unload(ident));menu.addAction('Remove from workspace…',lambda:self.remove_account(ident));menu.exec(self.list.mapToGlobal(pos))
+        item=self.list.itemAt(pos);menu=QMenu(self)
+        if not item:menu.addAction('Add group',self.add_group);menu.exec(self.list.viewport().mapToGlobal(pos));return
+        ident=item.data(ROLE);gid=item.data(GROUP_ROLE)
+        if not ident:
+            menu.addAction('Add account here',lambda:self.add_account(gid));menu.addAction('Expand / collapse',lambda:self.group_action(self.ws.toggle_group,gid))
+            if gid!=UNGROUPED:
+                menu.addAction('Rename group…',lambda:self.rename_group(gid));menu.addAction('Move group up',lambda:self.group_action(self.ws.move_group,gid,-1));menu.addAction('Move group down',lambda:self.group_action(self.ws.move_group,gid,1));menu.addAction('Delete group…',lambda:self.delete_group(gid))
+        else:
+            menu.addAction('Edit name / email / color / group',lambda:self.edit_account(ident));sub=menu.addMenu('Move to group')
+            for g in self.ws.group_rows():
+                action=sub.addAction(g['name'],lambda checked=False,group=g['id']:self.move_mailbox(ident,group));action.setEnabled(g['id']!=gid)
+            if self.account(ident)['kind']=='Outlook':menu.addAction('Unload web view (free memory)',lambda:self.unload(ident))
+            else:menu.addAction('Open Gmail window',lambda:self.launch_gmail(ident))
+            menu.addAction('Remove from workspace…',lambda:self.remove_account(ident))
+        menu.exec(self.list.viewport().mapToGlobal(pos))
     def edit_account(self,ident):
         d=AccountDialog(self,self.account(ident))
         if d.exec():
-            try:self.ws.edit(d.result_account);self.rebuild();self.update_title()
+            try:
+                self.ws.edit(d.result_account);self.rebuild();self.update_title()
+                if self.current==ident and d.result_account['kind']=='Gmail':self.switch(ident)
             except Exception as e:QMessageBox.warning(self,'Cannot edit',str(e))
     def unload(self,ident):
         self.preload_skipped.add(ident)
@@ -202,8 +291,8 @@ class Window(QMainWindow):
         if self.current==ident:self.show_home(remember=False)
         # Keep the profile alive until all pages are destroyed; disk sessions persist.
     def remove_account(self,ident):
-        a=self.account(ident)
-        if QMessageBox.question(self,'Remove workspace mailbox',f'Remove {a["label"]} from this workspace?\nThis does not delete mail, sign out of Microsoft or remove the Graph account. Local browser data remains until you delete the profile folder after exiting.\nFolder: {profile_path(ident)}')!=QMessageBox.StandardButton.Yes:return
+        a=self.account(ident);path=gmail_profile_path(ident) if a['kind']=='Gmail' else profile_path(ident)
+        if QMessageBox.question(self,'Remove workspace mailbox',f'Remove {a["label"]} from this workspace?\nThis does not delete mail, sign out of the provider or remove a Graph account. Local browser data remains until you close the app and its browser windows and delete the profile folder.\nFolder: {path}')!=QMessageBox.StandardButton.Yes:return
         self.unload(ident)
         try:
             self.ws.remove(ident);self.rebuild();next_id=startup_account(self.ws.accounts,self.ws.data['last'])
@@ -230,21 +319,33 @@ class Window(QMainWindow):
         v.loadFinished.connect(lambda ok,i=ident,view=v:self.loaded(i,ok) if self.views.get(i) is view else None)
         v.loadStarted.connect(lambda i=ident,view=v:self.invalidate_web(i) if self.views.get(i) is view else None)
         if self.offline:v.setHtml('<h2>Offline preview: '+html.escape(a['label'])+'</h2><p>No connection to Microsoft.</p>')
-        else:v.setUrl(QUrl(outlook_url(a['kind'])))
+        else:v.setUrl(QUrl(account_url(a)))
         return v
     def preload(self,ident):
         # Staggered startup warm-up. Never change the selection or reopen unloaded views later.
         if self.exiting or self.offline or not self.ws.data['preload_mailboxes'] or ident in self.views or ident in self.preload_skipped:return
-        if any(a['id']==ident for a in self.ws.accounts):self.ensure_view(ident)
+        if any(a['id']==ident and a.get('kind')!='Gmail' for a in self.ws.accounts):self.ensure_view(ident)
     def switch(self,ident):
         if not any(a['id']==ident for a in self.ws.accounts):return
-        v=self.ensure_view(ident)
-        self.current=ident;self.stack.setCurrentWidget(v);self.ws.data['last']=ident;self.save();self.update_title();self.address.show();self.update_url(ident,v.url());[x.setEnabled(not self.offline) for x in self.nav]
+        a=self.account(ident);self.current=ident;self.ws.data['last']=ident;self.save();self.update_title();self.address.show()
+        if a['kind']=='Gmail':
+            self.stack.setCurrentWidget(self.gmail_home);self.gmail_info.setText(a['label']+'\n'+a['email']+'\n\nOpen Gmail in a dedicated Edge or Chrome window. Its own browser profile keeps your sign-in separate from other accounts. Read, compose, search, organize and manage mail in Gmail. Unread badges are unavailable for Gmail.');self.gmail_open.setEnabled(not self.offline);self.address.setText('https://mail.google.com/ · Separate browser profile');self.status.setText('Gmail · open a dedicated browser window');
+            for index,button in enumerate(self.nav):button.setEnabled(not self.offline and index in (0,1,2,5))
+        else:
+            v=self.ensure_view(ident);self.stack.setCurrentWidget(v);self.update_url(ident,v.url());[x.setEnabled(not self.offline) for x in self.nav];self.poll_web(ident)
+        self.list.clearSelection()
         for i in range(self.list.count()):
-            if self.list.item(i).data(ROLE)==ident:self.list.setCurrentRow(i);break
-        self.poll_web(ident);self.render_badges()
+            if self.list.item(i).data(ROLE)==ident and not self.list.item(i).isHidden():self.list.setCurrentRow(i);break
+        self.render_badges()
     def update_title(self):
-        if self.current:self.title.setText(self.account(self.current)['label'])
+        if self.current:
+            a=self.account(self.current);self.title.setText(a['label']+' · '+a['kind'])
+    def launch_gmail(self,ident,url=GMAIL_URL):
+        if self.offline:return
+        try:open_gmail(ident,url);self.status.setText('Opened '+self.account(ident)['label']+' in its dedicated browser window.')
+        except (OSError,RuntimeError,ValueError) as e:QMessageBox.warning(self,'Cannot open Gmail',str(e))
+    def open_current_gmail(self):
+        if self.current and self.account(self.current)['kind']=='Gmail':self.launch_gmail(self.current)
     def invalidate_web(self,ident,clear_count=False):
         # Navigation cancels outstanding JS callbacks but does not erase a verified
         # count during a reload/SPA route change in the same Outlook mailbox.
@@ -263,13 +364,17 @@ class Window(QMainWindow):
         else:self.web_reports[ident]={'state':'page-load-failed'}
         if ident==self.current:self.status.setText('Ready' if ok else 'Page failed to load. Retry, or use Browser / Advanced manager. Organization policy may block embedded sign-in.')
     def go(self,section):
-        if self.current and not self.offline:self.views[self.current].setUrl(QUrl(outlook_url(self.account(self.current)['kind'],section)))
+        if not self.current or self.offline:return
+        a=self.account(self.current)
+        if a['kind']=='Gmail':self.launch_gmail(self.current,{'mail':GMAIL_URL,'calendar':'https://calendar.google.com/','people':'https://contacts.google.com/'}[section])
+        else:self.views[self.current].setUrl(QUrl(account_url(a,section)))
     def web_action(self,action):
-        if self.current and not self.offline:getattr(self.views[self.current],action)()
+        if self.current in self.views and not self.offline:getattr(self.views[self.current],action)()
     def external(self):
         if self.current and not self.offline:
-            # Open a fixed Outlook URL, not a sign-in URL containing credentials or parameters.
-            QDesktopServices.openUrl(QUrl(outlook_url(self.account(self.current)['kind'])))
+            a=self.account(self.current)
+            if a['kind']=='Gmail':self.launch_gmail(self.current)
+            else:QDesktopServices.openUrl(QUrl(account_url(a)))
     def popup(self,ident):
         dlg=QDialog(self);dlg.setWindowTitle(self.account(ident)['label']+' · Outlook window');dlg.resize(900,700);dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose);l=QVBoxLayout(dlg);url=QLabel();url.setTextFormat(Qt.TextFormat.PlainText);l.addWidget(url);v=MailView(self.profile(ident),self,ident,dlg);v.urlChanged.connect(lambda u:url.setText(display_url(u)));l.addWidget(v);self.popups.setdefault(ident,[]).append(dlg);dlg.finished.connect(lambda _:self.popups[ident].remove(dlg) if dlg in self.popups.get(ident,[]) else None);dlg.show();return v
     def download(self,request):
@@ -317,21 +422,26 @@ class Window(QMainWindow):
         for ident in list(self.views):self.poll_web(ident)
         self.render_badges()
     def render_badges(self):
-        counts=[];stale_counts=[];lookup={a['id']:a for a in self.ws.accounts};now=time.monotonic()
-        for i in range(self.list.count()):
-            item=self.list.item(i);a=lookup[item.data(ROLE)];ident=a['id']
-            n,source=stable_badge(self.web_badges.get(ident),self.badges,a['email'],now,self.web_reports.get(ident,{}).get('state'))
+        counts=[];stale_counts=[];values={};now=time.monotonic()
+        for a in self.ws.accounts:
+            ident=a['id']
+            if a.get('kind')=='Gmail':n,source=None,'Gmail unread sync unavailable; open Gmail to see its unread count'
+            else:n,source=stable_badge(self.web_badges.get(ident),self.badges,a['email'],now,self.web_reports.get(ident,{}).get('state'))
             if source==STALE_SOURCE:stale_counts.append(n)
             else:counts.append(n)
-            badge,kind=stable_sidebar_badge(n,source)
+            values[ident]=(a,n,source)
+        for i in range(self.list.count()):
+            item=self.list.item(i);ident=item.data(ROLE)
+            if ident not in values:continue
+            a,n,source=values[ident];badge,kind=stable_sidebar_badge(n,source)
             item.setData(BADGE_ROLE,badge);item.setData(BADGE_KIND_ROLE,kind)
-            item.setToolTip(a['label']+'\n'+(a['email'] or 'No Graph username linked')+'\nInbox unread: '+('Unavailable' if n is None else str(n))+' · '+source+(' · sampled '+str(max(0,int(now-self.web_badges[ident][1])))+'s ago' if ident in self.web_badges and source in (STALE_SOURCE,'Outlook web') else '')+'\nWeb check: '+self.web_reports.get(ident,{}).get('state','not checked'))
+            item.setToolTip(a['label']+' · '+a.get('kind','Outlook')+'\n'+(a['email'] or 'No email label')+'\nInbox unread: '+('Unavailable' if n is None else str(n))+' · '+source+(' · sampled '+str(max(0,int(now-self.web_badges[ident][1])))+'s ago' if ident in self.web_badges and source in (STALE_SOURCE,'Outlook web') else '')+'\nWeb check: '+self.web_reports.get(ident,{}).get('state','not checked'))
         self.summary.setText(summary_text(counts,stale_counts));self.summary.setToolTip('Inbox totals across all accounts, including last-known values. * Some counts are not live. '+str(len(stale_counts))+' last known; '+str(counts.count(None))+' unavailable. Hover an account for details.')
     def settings(self):
         d=QDialog(self);d.setWindowTitle('Workspace settings');l=QVBoxLayout(d);opts={}
-        for key,label in [('dark','Dark workspace appearance'),('tray','Hide workspace to system tray when closing'),('startup','Open workspace at Windows sign-in'),('auto_manager','Start advanced manager with workspace'),('block_ads','Block Outlook web advertisements (experimental)'),('preload_mailboxes','Load all mailboxes in background at startup (uses more memory)')]:
+        for key,label in [('dark','Dark workspace appearance'),('tray','Hide workspace to system tray when closing'),('startup','Open workspace at Windows sign-in'),('auto_manager','Start advanced manager with workspace'),('block_ads','Block Outlook web advertisements (experimental)'),('preload_mailboxes','Load Outlook mailboxes in background at startup (uses more memory)')]:
             c=QCheckBox(label);c.setChecked(self.ws.data[key]);l.addWidget(c);opts[key]=c
-        advanced=QPushButton('Open advanced mail manager');advanced.clicked.connect(lambda:d.done(2));l.addWidget(advanced)
+        advanced=QPushButton('Open advanced Outlook manager');advanced.clicked.connect(lambda:d.done(2));l.addWidget(advanced)
         note=QLabel('The advanced manager opens in a separate window and uses separate Microsoft Graph sign-in. Opening it also applies these settings. If Outlook stops loading with ad blocking enabled, turn it off and refresh. Outlook web pages use their own theme settings. For Graph sync and notifications, enable cached reconnect in the advanced manager. Do not enable both v2 and v3 startup entries.');note.setWordWrap(True);l.addWidget(note);buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject);l.addWidget(buttons)
         result=d.exec()
         if result:
@@ -356,13 +466,13 @@ class Window(QMainWindow):
         event.accept();QTimer.singleShot(0,QApplication.instance().quit)
 
 def main():
-    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 3.6');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
+    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 3.7');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
     if not lock.tryLock(0):QMessageBox.information(None,'Outlook Hub','The workspace is already running. Check your taskbar or system tray.');return 0
     offline='--offline' in sys.argv
     if offline:
         with tempfile.TemporaryDirectory(prefix='outlookhub-preview-') as tmp:
             ws=Workspace(Path(tmp)/'preview.json')
-            for label,email,color in [('Personal','personal@example.test',COLORS[0]),('Work','work@example.test',COLORS[1]),('Projects','projects@example.test',COLORS[2])]:ws.add(new_account(label,email,'Personal',color))
+            g=ws.add_group('Projects');h=ws.add_group('Personal');ws.add(new_account('Work Outlook','work@example.test','Outlook',COLORS[0],g,'Work / school'));ws.add(new_account('Personal Outlook','personal@example.test','Outlook',COLORS[1],h));ws.add(new_account('Sample Gmail','gmail@example.test','Gmail',COLORS[2],h))
             w=Window(ws,offline=True);w.show();return app.exec()
     w=Window(Workspace());w.show();return app.exec()
 

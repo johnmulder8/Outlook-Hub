@@ -1,14 +1,11 @@
-Outlook Hub 3.6 — offline validation
-====================================
-65 Python unit tests passed (includes mocked sidebar methods).
-34 synthetic Chromium DOM checks passed (local fixture HTML, not Outlook).
-Python compileall passed.
-ICO contains 16, 24, 32, 48, 64, 128 and 256 px sizes.
-Qt WebEngine / Windows GUI / actual Outlook sign-in and synchronization / shortcut and EXE build not tested in this environment. No compiled EXE supplied.
+Outlook Hub 3.7 — offline regression results
+81 Python unit tests + 34 synthetic Chromium browser checks = 115 passing checks.
+Python syntax compilation passed.
+Qt/PySide6 unavailable in this environment; real Qt drag/drop, Windows installation, Edge/Chrome launch, live Outlook and Google sign-in not tested. No compiled EXE.
 
-Python tests:
 test_failed_sample_not_reported_as_live (test_badge_stability.StabilityTests.test_failed_sample_not_reported_as_live) ... ok
 test_graph_fallback_when_stale (test_badge_stability.StabilityTests.test_graph_fallback_when_stale) ... ok
+test_group_header_and_gmail_do_not_use_graph (test_badge_stability.StabilityTests.test_group_header_and_gmail_do_not_use_graph) ... ok
 test_navigation_cancels_callbacks_not_count (test_badge_stability.StabilityTests.test_navigation_cancels_callbacks_not_count) ... ok
 test_non_mail_and_sign_in (test_badge_stability.StabilityTests.test_non_mail_and_sign_in) ... ok
 test_old_sample_kept_and_distinguished (test_badge_stability.StabilityTests.test_old_sample_kept_and_distinguished) ... ok
@@ -34,6 +31,21 @@ test_new_mail (test_features.FeaturesTests.test_new_mail) ... ok
 test_pagination (test_features.FeaturesTests.test_pagination) ... ok
 test_rules (test_features.FeaturesTests.test_rules) ... ok
 test_summary (test_features.FeaturesTests.test_summary) ... ok
+test_args_safe (test_groups.GmailBrowserTests.test_args_safe) ... ok
+test_browser_detection (test_groups.GmailBrowserTests.test_browser_detection) ... ok
+test_preferred_browser_retained (test_groups.GmailBrowserTests.test_preferred_browser_retained) ... ok
+test_cross_group_drop_before_after (test_groups.GroupTests.test_cross_group_drop_before_after) ... ok
+test_delete_group_keeps_ids_last_and_route (test_groups.GroupTests.test_delete_group_keeps_ids_last_and_route) ... ok
+test_empty_and_collapsed_group_drop (test_groups.GroupTests.test_empty_and_collapsed_group_drop) ... ok
+test_gmail_not_preloaded (test_groups.GroupTests.test_gmail_not_preloaded) ... ok
+test_gmail_provider_immutable_and_no_outlook_route (test_groups.GroupTests.test_gmail_provider_immutable_and_no_outlook_route) ... ok
+test_group_order_and_rename (test_groups.GroupTests.test_group_order_and_rename) ... ok
+test_group_save_failure_rolls_back (test_groups.GroupTests.test_group_save_failure_rolls_back) ... ok
+test_invalid_group_or_target (test_groups.GroupTests.test_invalid_group_or_target) ... ok
+test_profile_separation (test_groups.GroupTests.test_profile_separation) ... ok
+test_real_legacy_schema_migrates (test_groups.GroupTests.test_real_legacy_schema_migrates) ... ok
+test_reorder_within_group (test_groups.GroupTests.test_reorder_within_group) ... ok
+test_ungrouped_collapse_persists (test_groups.GroupTests.test_ungrouped_collapse_persists) ... ok
 test_accounts (test_hub.HubTests.test_accounts) ... ok
 test_graph_routing (test_hub.HubTests.test_graph_routing) ... ok
 test_mark (test_hub.HubTests.test_mark) ... ok
@@ -74,11 +86,10 @@ test_urls (test_workspace.WorkspaceTests.test_urls) ... ok
 test_zero_badge (test_workspace.WorkspaceTests.test_zero_badge) ... ok
 
 ----------------------------------------------------------------------
-Ran 65 tests in 0.021s
+Ran 81 tests in 0.079s
 
 OK
 
-Chromium checks:
 PASS semantic count
 PASS aria count
 PASS split siblings

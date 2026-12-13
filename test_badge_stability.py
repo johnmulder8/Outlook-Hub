@@ -75,6 +75,10 @@ class StabilityTests(unittest.TestCase):
         self.w.preload_skipped.add('b');self.w.preload('b');self.assertNotIn('b',self.w.views)
         self.w.ws.data['preload_mailboxes']=False;self.w.preload('c');self.assertNotIn('c',self.w.views)
         self.w.ws.data['preload_mailboxes']=True;self.w.views.update({i:object() for i in 'def'});self.w.preload('c');self.assertIn('c',self.w.views)
+    def test_group_header_and_gmail_do_not_use_graph(self):
+        self.w.ws.accounts[1]['kind']='Gmail';self.w.badges['b@example.test']=99;self.items.insert(0,Item(None))
+        with patch('time.monotonic',return_value=101):self.w.render_badges()
+        self.assertIsNone(self.items[0].data(1));self.assertEqual(self.items[2].data(2),'unknown');self.assertIn('Gmail unread sync unavailable',self.items[2].tip);self.assertEqual(self.w.summary.text,'3 accounts · 1 unread*')
     def test_preload_targets_order_and_bound(self):
         self.assertEqual(preload_targets([{'id':i} for i in 'abcdef'],'e'),list('abcdf'))
         self.assertEqual(preload_targets([{'id':i} for i in 'abcdef'],'e',limit=4),list('abc'))
