@@ -78,7 +78,7 @@ def gmail_profile_path(ident): return GMAIL_PROFILES / str(uuid.UUID(ident))
 
 class Workspace:
     def __init__(self, path=WORKSPACE):
-        self.path=Path(path); self.data={'accounts':[], 'groups':[], 'ungrouped_collapsed':False, 'dark':True,'tray':False,'startup':False,'auto_manager':False,'block_ads':True,'last':None,'sidebar_width':SIDEBAR_DEFAULT,'sidebar_collapsed':False,'preload_mailboxes':True}; self.warning=''
+        self.path=Path(path); self.data={'accounts':[], 'groups':[], 'ungrouped_collapsed':False, 'dark':True,'tray':False,'startup':False,'block_ads':True,'last':None,'sidebar_width':SIDEBAR_DEFAULT,'sidebar_collapsed':False,'preload_mailboxes':True}; self.warning=''
         try:
             d=read_json(self.path); accounts=[clean_account(a) for a in d.get('accounts',[])]; ids=[a['id'] for a in accounts]
             if len(set(ids))!=len(ids): raise ValueError('Duplicate account IDs.')
@@ -86,7 +86,7 @@ class Workspace:
             if len(set(gids))!=len(gids) or len({g['name'].casefold() for g in groups})!=len(groups): raise ValueError('Duplicate groups.')
             if any(a['group'] not in [UNGROUPED,*gids] for a in accounts): raise ValueError('Account references a missing group.')
             self.data.update(accounts=accounts,groups=groups,ungrouped_collapsed=d.get('ungrouped_collapsed') is True,last=d.get('last') if d.get('last') in ids else None)
-            for k in ('dark','tray','startup','auto_manager','block_ads','sidebar_collapsed','preload_mailboxes'): self.data[k]=d.get(k,self.data[k]) is True
+            for k in ('dark','tray','startup','block_ads','sidebar_collapsed','preload_mailboxes'): self.data[k]=d.get(k,self.data[k]) is True
             self.data['sidebar_width']=sidebar_width(d.get('sidebar_width'))
         except FileNotFoundError: pass
         except (OSError,ValueError,KeyError,TypeError,AttributeError) as e:

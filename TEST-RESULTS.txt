@@ -1,8 +1,13 @@
-Outlook Hub 3.7 — offline regression results
-81 Python unit tests + 34 synthetic Chromium browser checks = 115 passing checks.
-Python syntax compilation passed.
-Qt/PySide6 unavailable in this environment; real Qt drag/drop, Windows installation, Edge/Chrome launch, live Outlook and Google sign-in not tested. No compiled EXE.
+Outlook Hub 4.0 — Offline verification
 
+Python compile: PASS
+Python unit/regression tests: 92 passed
+Synthetic Chromium tests: 34 passed (web_tools.py unchanged from 3.7)
+
+Limitations: Qt GUI not run (PySide6 unavailable in this Linux environment); Windows COM/taskbar/tray integration, live sign-in and compiled EXE not tested.
+
+Python test output:
+test_desktop_total_tracks_hidden_and_removed_accounts (test_badge_stability.StabilityTests.test_desktop_total_tracks_hidden_and_removed_accounts) ... ok
 test_failed_sample_not_reported_as_live (test_badge_stability.StabilityTests.test_failed_sample_not_reported_as_live) ... ok
 test_graph_fallback_when_stale (test_badge_stability.StabilityTests.test_graph_fallback_when_stale) ... ok
 test_group_header_and_gmail_do_not_use_graph (test_badge_stability.StabilityTests.test_group_header_and_gmail_do_not_use_graph) ... ok
@@ -17,6 +22,18 @@ test_recorded_switch_sequence_no_dash (test_badge_stability.StabilityTests.test_
 test_summary_flags_partial_totals (test_badge_stability.StabilityTests.test_summary_flags_partial_totals) ... ok
 test_temporary_failure_then_confirmed_zero (test_badge_stability.StabilityTests.test_temporary_failure_then_confirmed_zero) ... ok
 test_unknown_and_zero_tooltips_differ (test_badge_stability.StabilityTests.test_unknown_and_zero_tooltips_differ) ... ok
+test_cap_does_not_change_exact_total (test_desktop_badges.IconPolicy.test_cap_does_not_change_exact_total) ... ok
+test_confirmed_zero_unknown_and_no_accounts (test_desktop_badges.IconPolicy.test_confirmed_zero_unknown_and_no_accounts) ... ok
+test_icons_at_all_sizes (test_desktop_badges.IconPolicy.test_icons_at_all_sizes) ... /mnt/data/OutlookHub-v4.0/test_desktop_badges.py:22: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  self.assertEqual(im.size,(size,size));self.assertTrue(any(r>140 and g<100 and b<125 and a>200 for r,g,b,a in im.getdata()))
+ok
+test_invalid_samples_not_counted (test_desktop_badges.IconPolicy.test_invalid_samples_not_counted) ... ok
+test_nonwindows_noop (test_desktop_badges.IconPolicy.test_nonwindows_noop) ... ok
+test_old_auto_manager_ignored (test_desktop_badges.IconPolicy.test_old_auto_manager_ignored) ... ok
+test_overlay_ico_sizes_and_transparency (test_desktop_badges.IconPolicy.test_overlay_ico_sizes_and_transparency) ... ok
+test_total_includes_last_known_and_marks_unknown (test_desktop_badges.IconPolicy.test_total_includes_last_known_and_marks_unknown) ... ok
+test_desktop_updates_only_on_change_and_clears (test_desktop_badges.Integration.test_desktop_updates_only_on_change_and_clears) ... ok
+test_manager_not_exposed_or_autostarted (test_desktop_badges.Integration.test_manager_not_exposed_or_autostarted) ... ok
 test_ai_mock (test_features.FeaturesTests.test_ai_mock) ... ok
 test_attachment (test_features.FeaturesTests.test_attachment) ... ok
 test_bad_event (test_features.FeaturesTests.test_bad_event) ... ok
@@ -86,10 +103,11 @@ test_urls (test_workspace.WorkspaceTests.test_urls) ... ok
 test_zero_badge (test_workspace.WorkspaceTests.test_zero_badge) ... ok
 
 ----------------------------------------------------------------------
-Ran 81 tests in 0.079s
+Ran 92 tests in 5.559s
 
 OK
 
+Chromium output:
 PASS semantic count
 PASS aria count
 PASS split siblings

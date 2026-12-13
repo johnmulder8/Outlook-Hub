@@ -13,7 +13,9 @@ class SidebarTests(unittest.TestCase):
     def test_legacy_settings_migration(self):
         old={'accounts':[self.a,self.b],'dark':False,'tray':True,'startup':True,'auto_manager':True,'block_ads':False,'last':self.b['id']}
         atomic_json(self.path,old); w=Workspace(self.path)
-        for k,v in old.items(): self.assertEqual(w.data[k],v)
+        for k,v in old.items():
+            if k!='auto_manager':self.assertEqual(w.data[k],v)
+        self.assertNotIn('auto_manager',w.data)
         self.assertEqual(w.data['sidebar_width'],SIDEBAR_DEFAULT); self.assertFalse(w.data['sidebar_collapsed'])
         self.assertEqual(profile_path(w.accounts[1]['id']).name,self.b['id'])
         w.save(); self.assertEqual(Workspace(self.path).accounts,[self.a,self.b])

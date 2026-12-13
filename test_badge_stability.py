@@ -6,13 +6,14 @@ from unittest.mock import patch
 from web_tools import (choose_badge, stable_badge, stable_sidebar_badge,
                        STALE_SOURCE, WEB_FRESH_SECONDS, is_outlook_mail, OUTLOOK_HOSTS)
 from workspace import summary_text, preload_targets
+from icon_badges import unread_state
 
 # Exercise the actual Window methods without importing Qt in an offline environment.
 tree=ast.parse(Path(__file__).with_name('shell.py').read_text(encoding='utf-8'))
 window=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='Window')
 names={'render_badges','invalidate_web','update_url','preload'}
 ns=dict(time=time,stable_badge=stable_badge,stable_sidebar_badge=stable_sidebar_badge,
-        STALE_SOURCE=STALE_SOURCE,summary_text=summary_text,ROLE=0,BADGE_ROLE=1,
+        STALE_SOURCE=STALE_SOURCE,unread_state=unread_state,summary_text=summary_text,ROLE=0,BADGE_ROLE=1,
         BADGE_KIND_ROLE=2,is_outlook_mail=is_outlook_mail,OUTLOOK_HOSTS=OUTLOOK_HOSTS,
         display_url=lambda u:u.path())
 exec(compile(ast.Module(body=[n for n in window.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),'shell.py','exec'),ns)
@@ -33,6 +34,7 @@ class StabilityTests(unittest.TestCase):
         self.w=TestWindow();self.w.ws=SimpleNamespace(accounts=[{'id':i,'label':i,'email':i+'@example.test'} for i in 'abc'],data={'preload_mailboxes':True,'last':'a'})
         self.items=[Item(i) for i in 'abc'];self.w.list=SimpleNamespace(count=lambda:len(self.items),item=lambda i:self.items[i]);self.w.summary=Label();self.w.address=Label();self.w.current='a';self.w.web_badges={'c':(1,100)};self.w.badges={};self.w.web_reports={};self.w.pending={};self.w.ad_checks={};self.w.views={'a':object()};self.w.preload_skipped=set();self.w.exiting=False;self.w.offline=False
         self.w.ensure_view=lambda i:self.w.views.setdefault(i,object())
+        self.w.update_desktop_badges=lambda state:setattr(self.w,"icon_state",state)
     def render(self,now):
         with patch('time.monotonic',return_value=now):self.w.render_badges()
         return self.items[2].data(1),self.items[2].data(2)
@@ -79,6 +81,11 @@ class StabilityTests(unittest.TestCase):
         self.w.ws.accounts[1]['kind']='Gmail';self.w.badges['b@example.test']=99;self.items.insert(0,Item(None))
         with patch('time.monotonic',return_value=101):self.w.render_badges()
         self.assertIsNone(self.items[0].data(1));self.assertEqual(self.items[2].data(2),'unknown');self.assertIn('Gmail unread sync unavailable',self.items[2].tip);self.assertEqual(self.w.summary.text,'3 accounts · 1 unread*')
+    def test_desktop_total_tracks_hidden_and_removed_accounts(self):
+        self.w.web_badges["a"]=(4,100);self.render(101);self.assertEqual(self.w.icon_state.total,5)
+        self.w.current="b";self.render(125);self.assertEqual(self.w.icon_state.total,5)
+        self.w.ws.accounts.pop();self.render(125);self.assertEqual(self.w.icon_state.total,4)
+        self.w.web_badges["a"]=(0,126);self.render(126);self.assertEqual(self.w.icon_state.label,"")
     def test_preload_targets_order_and_bound(self):
         self.assertEqual(preload_targets([{'id':i} for i in 'abcdef'],'e'),list('abcdf'))
         self.assertEqual(preload_targets([{'id':i} for i in 'abcdef'],'e',limit=4),list('abc'))
