@@ -74,7 +74,7 @@ class SendDialog(QDialog):
 class GmailPanel(QWidget):
     def __init__(self,window,account,jobs):
         super().__init__(window);self.window=window;self.account=dict(account);self.jobs=jobs;self.ident=account['id'];self.page=None;self.next_page=None;self.message_id=None;self.message=None;self.loaded=False;self.rows=[]
-        layout=QVBoxLayout(self);layout.setContentsMargins(16,12,16,12);layout.setSpacing(8)
+        layout=QVBoxLayout(self);layout.setContentsMargins(20,16,20,16);layout.setSpacing(12)
         top=QHBoxLayout();title=QLabel('Gmail mailbox');title.setObjectName('heading');top.addWidget(title,1)
         self.identity=QLabel();self.identity.setTextFormat(Qt.TextFormat.PlainText);top.addWidget(self.identity)
         self.connect_btn=QPushButton('Sign in with Google');self.connect_btn.setObjectName('accent');self.connect_btn.clicked.connect(self.connect_google);top.addWidget(self.connect_btn)
@@ -83,14 +83,14 @@ class GmailPanel(QWidget):
         actions=QHBoxLayout();self.folder=QComboBox()
         for label,value in [('Inbox','INBOX'),('Sent','SENT'),('Starred','STARRED'),('Drafts','DRAFT'),('Primary','CATEGORY_PERSONAL'),('Social','CATEGORY_SOCIAL'),('Promotions','CATEGORY_PROMOTIONS'),('All mail',None),('Spam','SPAM'),('Trash','TRASH')]:self.folder.addItem(label,value)
         self.folder.currentIndexChanged.connect(lambda _:self.reload());actions.addWidget(self.folder)
-        self.search=QLineEdit();self.search.setPlaceholderText('Search Gmail (e.g. is:unread)');self.search.returnPressed.connect(self.reload);actions.addWidget(self.search,1)
+        self.search=QLineEdit();self.search.setPlaceholderText('Search Gmail (e.g. is:unread)');self.search.setClearButtonEnabled(True);self.search.returnPressed.connect(self.reload);actions.addWidget(self.search,1)
         self.controls=[]
         for label,fn in [('Search',self.reload),('Refresh',self.reload),('Compose',self.compose)]:
             b=QPushButton(label);b.clicked.connect(fn);actions.addWidget(b);self.controls.append(b)
             if label=='Compose':b.setObjectName('accent')
         layout.addLayout(actions)
-        split=QSplitter(Qt.Orientation.Horizontal);split.setChildrenCollapsible(False);self.list=QListWidget();self.list.setSpacing(4);self.list.setAlternatingRowColors(True);self.list.setMinimumWidth(220);self.list.itemClicked.connect(self.open_item);self.list.itemActivated.connect(self.open_item);split.addWidget(self.list)
-        reader=QWidget();r=QVBoxLayout(reader);r.setContentsMargins(8,0,0,0);self.header=QLabel('Select a message');self.header.setWordWrap(True);self.header.setTextFormat(Qt.TextFormat.PlainText);r.addWidget(self.header)
+        split=QSplitter(Qt.Orientation.Horizontal);split.setChildrenCollapsible(False);self.list=QListWidget();self.list.setObjectName('gmailMessages');self.list.setSpacing(3);self.list.setAlternatingRowColors(True);self.list.setMinimumWidth(220);self.list.itemClicked.connect(self.open_item);self.list.itemActivated.connect(self.open_item);split.addWidget(self.list)
+        reader=QWidget();r=QVBoxLayout(reader);r.setContentsMargins(8,0,0,0);self.header=QLabel('Select a message');self.header.setObjectName('messageHeader');self.header.setWordWrap(True);self.header.setTextFormat(Qt.TextFormat.PlainText);r.addWidget(self.header)
         self.body=QPlainTextEdit();self.body.setReadOnly(True);r.addWidget(self.body,1)
         row=QHBoxLayout();self.message_buttons=[]
         for label,fn in [('Reply',lambda:self.compose(reply=True)),('Read',lambda:self.change('read')),('Unread',lambda:self.change('unread')),('Archive',lambda:self.change('archive')),('Trash',lambda:self.change('trash')),('Attachments',self.attachments)]:

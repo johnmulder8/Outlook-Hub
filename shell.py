@@ -1,4 +1,4 @@
-"""Outlook Hub 4.3 — grouped mailbox workspace with desktop unread indicators."""
+"""Outlook Hub 5.0 — grouped mailbox workspace with desktop unread indicators."""
 import sys, os, uuid, html, tempfile, time
 from pathlib import Path
 from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account, profile_path,
@@ -113,7 +113,7 @@ class MailView(QWebEngineView):
 class AccountDelegate(QStyledItemDelegate):
     """Compact grouped rows, provider subtitle and a separate unread pill."""
     def sizeHint(self,option,index):
-        return QSize(180,54 if index.data(ROLE) else 36)
+        return QSize(180,58 if index.data(ROLE) else 36)
     def paint(self,painter,option,index):
         opt=QStyleOptionViewItem(option);self.initStyleOption(opt,index)
         dark=opt.widget.window().ws.data['dark'];selected=bool(opt.state & QStyle.StateFlag.State_Selected)
@@ -126,7 +126,7 @@ class AccountDelegate(QStyledItemDelegate):
         if selected or hovered:
             painter.setBrush(QColor(('#29456a' if dark else '#dceaff') if selected else ('#263448' if dark else '#e7eef8')));painter.drawRoundedRect(rect,9,9)
         if selected:
-            painter.setBrush(QColor('#58a5ff' if dark else '#2168d5'));painter.drawRoundedRect(QRect(rect.left(),rect.top()+8,3,rect.height()-16),2,2)
+            painter.setBrush(QColor('#58a5ff' if dark else '#155bc5'));painter.drawRoundedRect(QRect(rect.left(),rect.top()+8,3,rect.height()-16),2,2)
         icon_rect=QRect(rect.left()+11,rect.center().y()-16,32,32);opt.icon.paint(painter,icon_rect)
         badge=index.data(BADGE_ROLE) or '';right=rect.right()-10
         if badge:
@@ -182,7 +182,7 @@ class AccountList(QListWidget):
 
 class Window(QMainWindow):
     def __init__(self,workspace,offline=False):
-        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.gmail_panels={};self.gmail_jobs=GmailJobs(self);self.setWindowTitle('Outlook Hub 4.3');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
+        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.gmail_panels={};self.gmail_jobs=GmailJobs(self);self.setWindowTitle('Outlook Hub 5.0');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open Outlook Hub',self.restore);menu.addAction('Exit',self.quit);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda r:self.restore() if r==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
         self.update_desktop_badges(self.icon_state,force=True)
@@ -199,21 +199,21 @@ class Window(QMainWindow):
     def build(self):
         root=QWidget();self.setCentralWidget(root);layout=QHBoxLayout(root);layout.setContentsMargins(0,0,0,0);layout.setSpacing(0)
         self.splitter=QSplitter(Qt.Orientation.Horizontal);self.splitter.setChildrenCollapsible(False);self.splitter.setOpaqueResize(False);self.splitter.setHandleWidth(6);layout.addWidget(self.splitter)
-        side=self.side=QWidget();side.setObjectName('sidebar');side.setMinimumWidth(SIDEBAR_MIN);side.setMaximumWidth(SIDEBAR_MAX);s=QVBoxLayout(side);s.setContentsMargins(12,16,12,12);s.setSpacing(8)
-        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('4.3');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
+        side=self.side=QWidget();side.setObjectName('sidebar');side.setMinimumWidth(SIDEBAR_MIN);side.setMaximumWidth(SIDEBAR_MAX);s=QVBoxLayout(side);s.setContentsMargins(14,20,14,14);s.setSpacing(10)
+        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('5.0');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
         self.summary=QLabel('');self.summary.setObjectName('summary');self.summary.setWordWrap(True);s.addWidget(self.summary)
         self.search=QLineEdit();self.search.setPlaceholderText('Search accounts or groups…');self.search.setClearButtonEnabled(True);s.addWidget(self.search)
         self.list_hint=QLabel('MAILBOXES  ·  DRAG TO REORDER');self.list_hint.setObjectName('muted');s.addWidget(self.list_hint)
         self.list=AccountList();self.list.setObjectName('accounts');self.list.setItemDelegate(AccountDelegate(self.list));self.list.setIconSize(QSize(32,32));self.list.setMouseTracking(True);self.list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove);self.list.setDefaultDropAction(Qt.DropAction.MoveAction);self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection);self.list.itemClicked.connect(self.activate_row);self.list.itemActivated.connect(lambda i:self.switch(i.data(ROLE)) if i.data(ROLE) else None);self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu);self.list.customContextMenuRequested.connect(self.account_menu);s.addWidget(self.list,1);self.search.textChanged.connect(self.filter_accounts)
         self.group_btn=QPushButton('+ Group');self.group_btn.clicked.connect(self.add_group)
         self.add_btn=QPushButton('+ Account');self.add_btn.setObjectName('accent');self.add_btn.clicked.connect(self.add_account);actions=QHBoxLayout();actions.setSpacing(6);actions.addWidget(self.add_btn,3);actions.addWidget(self.group_btn,2);s.addLayout(actions)
-        self.settings_btn=QPushButton('⚙   Settings');self.settings_btn.clicked.connect(self.settings);s.addWidget(self.settings_btn);self.splitter.addWidget(side)
-        body=QWidget();b=QVBoxLayout(body);b.setContentsMargins(0,0,0,0);b.setSpacing(0);bar=QWidget();bar.setObjectName('toolbar');top=QHBoxLayout(bar);top.setContentsMargins(15,10,15,10);self.toggle_btn=QToolButton();self.toggle_btn.setText('☰');self.toggle_btn.setAccessibleName('Toggle mailbox sidebar');self.toggle_btn.setToolTip('Hide or show mailbox sidebar');self.toggle_btn.clicked.connect(self.toggle_sidebar);top.addWidget(self.toggle_btn);self.title=QLabel('Your workspace');self.title.setTextFormat(Qt.TextFormat.PlainText);self.title.setObjectName('heading');self.title.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred);top.addWidget(self.title,1);self.nav=[]
+        self.settings_btn=QPushButton('⚙   Settings');self.settings_btn.clicked.connect(self.settings);s.addWidget(self.settings_btn);help_btn=QPushButton('Help & website');help_btn.clicked.connect(lambda:QDesktopServices.openUrl(QUrl('https://johnmulder8.github.io/Outlook-Hub/')));s.addWidget(help_btn);self.splitter.addWidget(side)
+        body=QWidget();b=QVBoxLayout(body);b.setContentsMargins(0,0,0,0);b.setSpacing(0);bar=QWidget();bar.setObjectName('toolbar');top=QHBoxLayout(bar);top.setContentsMargins(18,12,18,12);top.setSpacing(5);self.toggle_btn=QToolButton();self.toggle_btn.setText('☰');self.toggle_btn.setAccessibleName('Toggle mailbox sidebar');self.toggle_btn.setToolTip('Hide or show mailbox sidebar');self.toggle_btn.clicked.connect(self.toggle_sidebar);top.addWidget(self.toggle_btn);self.title=QLabel('Your workspace');self.title.setTextFormat(Qt.TextFormat.PlainText);self.title.setObjectName('heading');self.title.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred);top.addWidget(self.title,1);self.nav=[]
         for label,fn in [('Mail',lambda:self.go('mail')),('Calendar',lambda:self.go('calendar')),('Contacts',lambda:self.go('people')),('←',lambda:self.web_action('back')),('↻',lambda:self.web_action('reload')),('Browser',self.external)]:
             button=QPushButton(label);button.setObjectName('nav');button.setToolTip({'←':'Go back','↻':'Reload mailbox','Browser':'Open in browser'}.get(label,label));button.clicked.connect(fn);top.addWidget(button);self.nav.append(button)
         b.addWidget(bar);self.address=QLabel('');self.address.setObjectName('address');self.address.setTextFormat(Qt.TextFormat.PlainText);self.address.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred);self.address.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);b.addWidget(self.address)
-        self.stack=QStackedWidget();self.home=QWidget();h=QVBoxLayout(self.home);h.setContentsMargins(42,35,42,35);h.addStretch();headline=QLabel('Outlook and Gmail.\nOne workspace.');headline.setObjectName('hero');h.addWidget(headline);desc=QLabel('Organize accounts in groups and switch between mailboxes without mixing login sessions.');desc.setWordWrap(True);desc.setObjectName('description');h.addWidget(desc);h.addSpacing(20)
-        for text,fn in [('＋ Add your first / next account',self.add_account)]:
+        self.stack=QStackedWidget();self.home=QWidget();h=QVBoxLayout(self.home);h.setContentsMargins(48,40,48,40);h.addStretch();eyebrow=QLabel('OUTLOOK HUB  /  WORKSPACE 5.0');eyebrow.setObjectName('eyebrow');h.addWidget(eyebrow);headline=QLabel('Every inbox.\nOne powerful workspace.');headline.setObjectName('hero');headline.setWordWrap(True);h.addWidget(headline);desc=QLabel('Organize accounts in groups and switch between mailboxes without mixing login sessions.');desc.setWordWrap(True);desc.setObjectName('description');h.addWidget(desc);h.addSpacing(20)
+        for text,fn in [('＋ Add an account',self.add_account),('Website and pricing',lambda:QDesktopServices.openUrl(QUrl('https://johnmulder8.github.io/Outlook-Hub/pricing.html'))),('Help and documentation',lambda:QDesktopServices.openUrl(QUrl('https://johnmulder8.github.io/Outlook-Hub/support.html')))]:
             button=QPushButton(text);button.setMaximumWidth(300);button.setObjectName('accent' if text.startswith('＋') else '');button.clicked.connect(fn);h.addWidget(button)
         info=QLabel('Outlook Inbox counts are read from its web view. Gmail connects through Google OAuth and synchronizes through the Gmail API.');info.setWordWrap(True);info.setObjectName('muted');h.addSpacing(15);h.addWidget(info);h.addStretch();self.stack.addWidget(self.home);b.addWidget(self.stack,1);self.status=QLabel('Ready');self.status.setObjectName('status');self.status.setTextFormat(Qt.TextFormat.PlainText);b.addWidget(self.status);self.splitter.addWidget(body);self.splitter.setStretchFactor(0,0);self.splitter.setStretchFactor(1,1);self.splitter.splitterMoved.connect(self.sidebar_resized)
     def restore_sidebar(self):
@@ -242,21 +242,21 @@ class Window(QMainWindow):
         self.list_hint.setText(f'{visible} MATCHING ACCOUNT'+('S' if visible!=1 else '')+' · CLEAR SEARCH TO MOVE' if filtering else 'GROUPS · DRAG ACCOUNTS TO MOVE')
         self.list_hint.setWordWrap(True)
     def apply_theme(self):
-        dark=self.ws.data['dark'];bg,side,panel,fg,muted,line,hover=('#121927','#1a2535','#212e40','#edf2fb','#9badc5','#34445a','#2a405d') if dark else ('#f7f9fd','#f0f4fa','#ffffff','#15243c','#60738b','#d6e0ed','#e1ecfb')
-        self.setStyleSheet(f'''QWidget{{background:{bg};color:{fg};font-family:Segoe UI;font-size:13px}}
+        dark=self.ws.data['dark'];bg,side,panel,fg,muted,line,hover=('#0b1830','#111f35','#172941','#edf2fb','#a9bdd7','#34465f','#263e60') if dark else ('#f6f8fc','#edf2f9','#ffffff','#172c46','#526780','#dce5ef','#e1edff')
+        self.setStyleSheet(f'''QWidget{{background:{bg};color:{fg};font-family:'Segoe UI';font-size:13px}}
         QWidget#sidebar{{background:{side};border-right:1px solid {line}}} QWidget#sidebar QLabel{{background:{side}}}
         QWidget#toolbar{{background:{panel};border-bottom:1px solid {line}}} QLabel#heading{{font-size:17px;font-weight:700;background:{panel}}}
-        QLabel#brand{{font-size:20px;font-weight:750}} QLabel#version{{color:{muted};font-size:10px;font-weight:700}}
+        QLabel#brand{{font-size:20px;font-weight:750}} QLabel#version{{background:{panel};color:{fg};border:1px solid {line};border-radius:7px;padding:4px 7px;font-size:11px;font-weight:700}}
         QLabel#summary{{background:{panel};color:{fg};border:1px solid {line};border-radius:9px;padding:9px;font-weight:600}}
-        QLabel#hero{{font-size:35px;font-weight:750}} QLabel#description{{font-size:15px;color:{muted}}} QLabel#muted{{color:{muted};font-size:11px}}
+        QLabel#hero{{font-size:40px;font-weight:750}} QLabel#eyebrow{{color:{muted};font-size:11px;font-weight:700;padding-bottom:8px}} QLabel#description{{font-size:15px;color:{muted}}} QLabel#muted{{color:{muted};font-size:11px}}
         QLabel#address,QLabel#status{{color:{muted};padding:6px 14px;border-bottom:1px solid {line};font-size:11px}}
-        QPushButton{{text-align:center;background:{panel};border:1px solid {line};border-radius:8px;padding:9px 10px}} QPushButton:hover{{background:{hover}}} QPushButton:disabled{{color:{muted}}}
+        QPushButton{{text-align:center;background:{panel};border:1px solid {line};border-radius:8px;padding:9px 10px}} QPushButton:hover{{background:{hover}}} QPushButton:disabled{{color:{muted}}} QPushButton:focus,QToolButton:focus{{border:1px solid #438be6}}
         QPushButton#nav{{padding:8px 11px;border:1px solid transparent}} QPushButton#nav:hover{{border-color:{line}}}
         QToolButton{{background:{panel};border:1px solid {line};border-radius:8px;padding:8px;font-size:15px}} QToolButton:hover{{background:{hover}}}
-        QSplitter::handle{{background:{line}}} QPushButton#accent{{background:#2168d5;color:white;border:1px solid #2168d5;font-weight:650}} QPushButton#accent:hover{{background:#1759b9}}
+        QSplitter::handle{{background:{line}}} QPushButton#accent{{background:#155bc5;color:white;border:1px solid #155bc5;font-weight:650}} QPushButton#accent:hover{{background:#1759b9}}
         QListWidget{{background:{side};border:0;outline:0}} QListWidget::item{{padding:0;margin:0}}
         QLineEdit,QComboBox{{background:{panel};border:1px solid {line};padding:9px;border-radius:8px}} QLineEdit:focus,QComboBox:focus{{border-color:#438be6}}
-        QMenu{{background:{panel};border:1px solid {line};padding:5px}} QMenu::item{{padding:6px 20px}} QMenu::item:selected{{background:{hover}}}
+        QListWidget#gmailMessages{{background:{panel};border:1px solid {line};border-radius:10px;padding:5px;alternate-background-color:{bg}}} QListWidget#gmailMessages::item{{padding:10px 8px;border-radius:6px}} QListWidget#gmailMessages::item:selected{{background:{hover};color:{fg}}} QPlainTextEdit{{background:{panel};border:1px solid {line};border-radius:10px;padding:10px;selection-background-color:#155bc5;selection-color:white}} QLabel#messageHeader{{background:{panel};border:1px solid {line};border-radius:10px;padding:12px;font-size:14px;font-weight:600}} QScrollBar:vertical{{background:{bg};width:10px;margin:0}} QScrollBar::handle:vertical{{background:{line};min-height:24px;border-radius:5px}} QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{{height:0}} QMenu{{background:{panel};border:1px solid {line};padding:5px}} QMenu::item{{padding:6px 20px}} QMenu::item:selected{{background:{hover}}}
         QCheckBox{{spacing:9px;padding:4px}} QToolTip{{background:{panel};color:{fg};border:1px solid {line};padding:5px}}''')
     def save(self):
         try:self.ws.save()
@@ -533,14 +533,14 @@ class Window(QMainWindow):
         event.accept();QTimer.singleShot(0,QApplication.instance().quit)
 
 def main():
-    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 4.3');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
+    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 5.0');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
     if not lock.tryLock(0):QMessageBox.information(None,'Outlook Hub','The workspace is already running. Check your taskbar or system tray.');return 0
     offline='--offline' in sys.argv
     if offline:
         with tempfile.TemporaryDirectory(prefix='outlookhub-preview-') as tmp:
             ws=Workspace(Path(tmp)/'preview.json')
             g=ws.add_group('Projects');h=ws.add_group('Personal');ws.add(new_account('Work Outlook','work@example.test','Outlook',COLORS[0],g,'Work / school'));ws.add(new_account('Personal Outlook','personal@example.test','Outlook',COLORS[1],h));ws.add(new_account('Sample Gmail','gmail@example.test','Gmail',COLORS[2],h))
-            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 4.3 · Offline demo (sample counts)');w.show();return app.exec()
+            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 5.0 · Offline demo (sample counts)');w.show();return app.exec()
     w=Window(Workspace());w.show();return app.exec()
 
 if __name__=='__main__':sys.exit(main())
