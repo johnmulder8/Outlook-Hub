@@ -1,0 +1,7 @@
+# Website deployment and Google verification
+
+1. Repository Settings > Pages > Build and deployment > Deploy from a branch > main > /docs > Save. Wait for the Pages deployment to succeed. Verify all four public pages in a signed-out browser.
+2. In Google Search Console add URL-prefix property https://johnmulder8.github.io/Outlook-Hub/. Choose HTML file verification. Upload the exact Google-provided file unchanged into docs/ (or add the exact supplied verification meta tag to docs/index.html). Commit, wait for deployment, open the verification file URL, then click Verify. Keep the file after verification. No placeholder token is supplied.
+3. Use the same Google account that manages the OAuth project, or grant it appropriate ownership. Wait 24 hours as Google instructed. GitHub Pages shared-domain ownership acceptance is not guaranteed; a verified custom domain may be needed.
+4. In Google Auth Platform Branding set app name Outlook Hub, homepage https://johnmulder8.github.io/Outlook-Hub/, privacy https://johnmulder8.github.io/Outlook-Hub/privacy.html, terms https://johnmulder8.github.io/Outlook-Hub/terms.html. Set real support and developer contact emails. Confirm authorized domain requirements with Google. Declare gmail.modify in Data Access and complete applicable restricted-scope verification. Publishing is separate from verification.
+5. Review the policy and terms for accuracy and legal obligations before submission; provide a private privacy contact if needed. The site does not establish Google compliance or approval by itself.

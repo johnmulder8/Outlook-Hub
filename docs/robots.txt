@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://johnmulder8.github.io/Outlook-Hub/sitemap.xml
