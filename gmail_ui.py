@@ -55,7 +55,7 @@ class GmailJobs:
             panel=self.window.gmail_panels.get(ident)
             if panel:
                 panel.update_controls()
-                if kind=='count' and error is None and not panel.loaded and self.window.current==ident and not self.busy(ident):panel.reload()
+                if kind=='count' and error is None and self.window.current==ident and not self.busy(ident) and (not panel.loaded or (panel.message is None and panel.page is None and not panel.search.text().strip())):panel.reload()
                 elif kind=='count' and error:panel.notice.setText(error)
             self.window.render_badges()
     def disconnect(self,ident):
@@ -77,19 +77,19 @@ class GmailPanel(QWidget):
         layout=QVBoxLayout(self);layout.setContentsMargins(16,12,16,12);layout.setSpacing(8)
         top=QHBoxLayout();title=QLabel('Gmail mailbox');title.setObjectName('heading');top.addWidget(title,1)
         self.identity=QLabel();self.identity.setTextFormat(Qt.TextFormat.PlainText);top.addWidget(self.identity)
-        self.config=QPushButton('Import OAuth client');self.config.clicked.connect(lambda:self.jobs.import_client(self));top.addWidget(self.config)
-        self.connect_btn=QPushButton('Connect Google');self.connect_btn.setObjectName('accent');self.connect_btn.clicked.connect(self.connect_google);top.addWidget(self.connect_btn)
+        self.connect_btn=QPushButton('Sign in with Google');self.connect_btn.setObjectName('accent');self.connect_btn.clicked.connect(self.connect_google);top.addWidget(self.connect_btn)
         self.disconnect_btn=QPushButton('Disconnect');self.disconnect_btn.clicked.connect(self.disconnect);top.addWidget(self.disconnect_btn);layout.addLayout(top)
         self.notice=QLabel();self.notice.setWordWrap(True);self.notice.setTextFormat(Qt.TextFormat.PlainText);layout.addWidget(self.notice)
         actions=QHBoxLayout();self.folder=QComboBox()
-        for label,value in [('Inbox','INBOX'),('Sent','SENT'),('Starred','STARRED'),('All mail',None),('Trash','TRASH')]:self.folder.addItem(label,value)
+        for label,value in [('Inbox','INBOX'),('Sent','SENT'),('Starred','STARRED'),('Drafts','DRAFT'),('Primary','CATEGORY_PERSONAL'),('Social','CATEGORY_SOCIAL'),('Promotions','CATEGORY_PROMOTIONS'),('All mail',None),('Spam','SPAM'),('Trash','TRASH')]:self.folder.addItem(label,value)
         self.folder.currentIndexChanged.connect(lambda _:self.reload());actions.addWidget(self.folder)
         self.search=QLineEdit();self.search.setPlaceholderText('Search Gmail (e.g. is:unread)');self.search.returnPressed.connect(self.reload);actions.addWidget(self.search,1)
         self.controls=[]
         for label,fn in [('Search',self.reload),('Refresh',self.reload),('Compose',self.compose)]:
             b=QPushButton(label);b.clicked.connect(fn);actions.addWidget(b);self.controls.append(b)
+            if label=='Compose':b.setObjectName('accent')
         layout.addLayout(actions)
-        split=QSplitter(Qt.Orientation.Horizontal);self.list=QListWidget();self.list.setMinimumWidth(220);self.list.itemClicked.connect(self.open_item);self.list.itemActivated.connect(self.open_item);split.addWidget(self.list)
+        split=QSplitter(Qt.Orientation.Horizontal);split.setChildrenCollapsible(False);self.list=QListWidget();self.list.setSpacing(4);self.list.setAlternatingRowColors(True);self.list.setMinimumWidth(220);self.list.itemClicked.connect(self.open_item);self.list.itemActivated.connect(self.open_item);split.addWidget(self.list)
         reader=QWidget();r=QVBoxLayout(reader);r.setContentsMargins(8,0,0,0);self.header=QLabel('Select a message');self.header.setWordWrap(True);self.header.setTextFormat(Qt.TextFormat.PlainText);r.addWidget(self.header)
         self.body=QPlainTextEdit();self.body.setReadOnly(True);r.addWidget(self.body,1)
         row=QHBoxLayout();self.message_buttons=[]
@@ -99,12 +99,12 @@ class GmailPanel(QWidget):
         nav=QHBoxLayout();self.first=QPushButton('First page');self.first.clicked.connect(self.reload);nav.addWidget(self.first);self.next=QPushButton('Next page');self.next.clicked.connect(lambda:self.load_page(self.next_page));nav.addWidget(self.next);nav.addStretch();layout.addLayout(nav);self.update_controls()
     def update_controls(self):
         connected=self.jobs.store.exists(self.ident) and self.jobs.store.exists() and not self.window.offline
-        busy=self.jobs.busy(self.ident);self.identity.setText(self.account.get('email') or self.account['label']);self.connect_btn.setText('Reconnect Google' if connected else 'Connect Google')
-        self.connect_btn.setEnabled(not busy and not self.window.offline);self.config.setEnabled(not busy and not self.window.offline);self.disconnect_btn.setEnabled(connected and not busy)
+        busy=self.jobs.busy(self.ident);self.identity.setText(self.account.get('email') or self.account['label']);self.connect_btn.setText('Reconnect Google' if connected else 'Sign in with Google')
+        self.connect_btn.setEnabled(not busy and not self.window.offline and self.jobs.store.exists());self.disconnect_btn.setEnabled(connected and not busy)
         for widget in [self.folder,self.search,self.list,self.first,*self.controls]:widget.setEnabled(connected and not busy)
         self.next.setEnabled(connected and not busy and bool(self.next_page))
         for b in self.message_buttons:b.setEnabled(connected and not busy and self.message is not None)
-        if not connected and not busy:self.notice.setText('Import a Google Cloud Desktop OAuth client JSON, then Connect Google. Authorization opens in your default browser; mail stays in this workspace.' if not self.window.offline else 'Offline demonstration — no Gmail network access.')
+        if not connected and not busy:self.notice.setText(('Sign in with Google to open your mailbox here.' if self.jobs.store.exists() else 'Google sign-in is not configured for this installation. Contact your administrator or open Settings for administrator setup.') if not self.window.offline else 'Offline demonstration — no Gmail network access.')
     def activate(self,account):
         if self.account.get('email')!=account.get('email'):
             self.clear();self.loaded=False
@@ -119,7 +119,8 @@ class GmailPanel(QWidget):
         if not self.jobs.submit(self.account,fn,finish):self.notice.setText('Gmail is busy. Retry in a moment.');return False
         self.notice.setText(notice);self.update_controls();return True
     def connect_google(self):
-        if not self.jobs.store.exists() and not self.jobs.import_client(self):return
+        if not self.jobs.store.exists():
+            self.notice.setText('Google sign-in is not configured. Contact your administrator.');return
         def done(email):
             if not self.account.get('email'):
                 try:
@@ -136,8 +137,9 @@ class GmailPanel(QWidget):
     def reload(self):self.load_page(None)
     def load_page(self,page):
         folder=self.folder.currentData();q=self.search.text().strip()
+        if folder and folder.startswith('CATEGORY_'):q=('in:inbox '+q).strip()
         def done(result):
-            self.clear();self.rows,self.next_page=result;self.loaded=True
+            self.clear();self.rows,self.next_page=result;self.loaded=True;self.page=page
             for m in self.rows:
                 item=QListWidgetItem(('● ' if m['unread'] else '')+m['subject']+'\n'+m['sender']+' · '+m['date']);item.setData(Qt.ItemDataRole.UserRole,m['id']);font=item.font();font.setBold(m['unread']);item.setFont(font);self.list.addItem(item)
             self.notice.setText(f'{len(self.rows)} messages · Gmail API' if self.rows else 'No messages found.')

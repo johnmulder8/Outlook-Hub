@@ -1,6 +1,10 @@
-# Outlook Hub 4.2 — Windows mail workspace
+# Outlook Hub 4.3 — Windows mail workspace
 
 A MultiMail-inspired, grouped Outlook and Gmail workspace. Outlook uses independent embedded browser profiles; Gmail uses a native mailbox view backed by the Gmail API. External browser windows remain optional for the Google website, Calendar and Contacts. Independent prototype, not an official Microsoft, Google or MultiMail product.
+
+## What's new in 4.3
+
+Email-first onboarding suggests Gmail or Outlook for known consumer domains; custom domains require manual selection. Display name defaults to email. Gmail authorization starts automatically after adding a mailbox if a client is configured. The normal mailbox no longer offers JSON import. Existing encrypted client configuration is reused; administrators can provision the desktop client through environment variables `OUTLOOK_HUB_GOOGLE_CLIENT_ID` and `OUTLOOK_HUB_GOOGLE_CLIENT_SECRET` or import once in Settings > Administrator: configure Google OAuth client. Existing local client takes precedence. No real client is bundled; Google Cloud setup and applicable verification are still required. Do not commit credentials. Gmail adds category views, Drafts and Spam, improved list spacing and automatic active-list refresh when not reading, searching or paging. The reader remains plain text; threads, rich compose, profile photos and custom label management are not implemented in this release.
 
 ## What's new in 4.2 — native Gmail
 
@@ -14,8 +18,8 @@ A MultiMail-inspired, grouped Outlook and Gmail workspace. Outlook uses independ
 1. Open https://console.cloud.google.com/ and create or select a project you control. Enable **Gmail API** in https://console.cloud.google.com/apis/library/gmail.googleapis.com.
 2. In Google Auth Platform, complete **Branding**, choose **Audience** (External for personal Gmail), and add every Gmail account you intend to connect as a test user if the app is in Testing. In **Data Access**, configure `https://www.googleapis.com/auth/gmail.modify` (read/compose/send and mailbox changes; restricted scope). Use personal testing only unless you have completed applicable Google verification for public distribution. Organization policies may block consent.
 3. In **Clients**, create an OAuth client with application type **Desktop app**. Download its JSON file. Web application credentials are not supported. Do not paste the JSON into a chat or commit it to GitHub.
-4. In Outlook Hub, select an existing Gmail account or create one with the exact Gmail address. Click **Import OAuth client**, select your downloaded JSON, then click **Connect Google**. Complete consent in your regular browser and select the same account. Return to the native Gmail panel.
-5. Repeat **Connect Google** for each Gmail account. The same Desktop client can be used for the accounts permitted by your Google project. OAuth in External/Testing status typically expires after seven days for Gmail scopes; reconnect as needed. There is no preconfigured Google client included. No Google Cloud setup is required for Outlook-only use.
+4. In Outlook Hub, select an existing Gmail account or create one with the exact Gmail address. An administrator imports the downloaded JSON once in Settings, or provisions the environment variables above. Click **Sign in with Google**. Complete consent in your regular browser and select the same account. Return to the native Gmail panel.
+5. Repeat **Sign in with Google** for each Gmail account. The same Desktop client can be used for the accounts permitted by your Google project. OAuth in External/Testing status typically expires after seven days for Gmail scopes; reconnect as needed. There is no preconfigured Google client included. No Google Cloud setup is required for Outlook-only use.
 
 Google references: https://developers.google.com/identity/protocols/oauth2/native-app ; https://developers.google.com/workspace/gmail/api/auth/scopes ; https://developers.google.com/identity/protocols/oauth2 ; https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.labels/get .
 

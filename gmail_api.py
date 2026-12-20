@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from concurrent.futures import ThreadPoolExecutor
 import requests
 from workspace import ROOT
+from onboarding import developer_client
 
 AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
 TOKEN = 'https://oauth2.googleapis.com/token'
@@ -39,11 +40,12 @@ def parse_client(raw):
 class ProtectedStore:
     def __init__(self, root=None): self.root=Path(root) if root is not None else ROOT/'gmail-api-v4'
     def path(self, ident=None): return self.root/('client.bin' if ident is None else str(uuid.UUID(ident))+'.bin')
-    def exists(self, ident=None): return self.path(ident).is_file()
+    def exists(self, ident=None): return self.path(ident).is_file() or (ident is None and developer_client() is not None)
     def load(self, ident=None):
+        if ident is None and not self.path().is_file() and developer_client():return developer_client()
         from msal_extensions import FilePersistenceWithDataProtection
         try: return json.loads(FilePersistenceWithDataProtection(str(self.path(ident))).load())
-        except Exception: raise NeedsAuth('Local Gmail authorization is missing or cannot be decrypted. Import the client or reconnect this account.') from None
+        except Exception: raise NeedsAuth('Local Gmail authorization is missing or cannot be decrypted. Contact the application administrator or reconnect this account.') from None
     def save(self, value, ident=None):
         from msal_extensions import FilePersistenceWithDataProtection
         p=self.path(ident);p.parent.mkdir(parents=True,exist_ok=True);tmp=p.with_name(p.name+'.'+uuid.uuid4().hex+'.tmp')
@@ -155,6 +157,7 @@ class GmailClient:
     def list(self,folder='INBOX',query='',page=None):
         params={'maxResults':20}
         if folder:params['labelIds']=folder
+        if folder in ('SPAM','TRASH'):params['includeSpamTrash']='true'
         if query:params['q']=query
         if page:params['pageToken']=page
         data=self.request('GET','messages',params=params)
