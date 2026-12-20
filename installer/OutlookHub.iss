@@ -23,9 +23,12 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 [Files]
 Source: "..\build\shell.dist\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+Type: files; Name: "{userprograms}\Outlook Hub 3.0.lnk"
+
 [Icons]
-Name: "{autoprograms}\Outlook Hub"; Filename: "{app}\OutlookHub.exe"
-Name: "{autodesktop}\Outlook Hub"; Filename: "{app}\OutlookHub.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Outlook Hub"; Filename: "{app}\OutlookHub.exe"; IconFilename: "{app}\OutlookHub.exe"
+Name: "{autodesktop}\Outlook Hub"; Filename: "{app}\OutlookHub.exe"; Tasks: desktopicon; IconFilename: "{app}\OutlookHub.exe"
 
 [Run]
 Filename: "{app}\OutlookHub.exe"; Description: "Launch Outlook Hub"; Flags: nowait postinstall skipifsilent
