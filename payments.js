@@ -94,6 +94,8 @@ export async function paymentRoute(request, env) {
     if(!event||typeof event!=="object"||!Number.isInteger(event.OrderStatus))return json({error:"invalid_payload"},400);
     if(event.OrderStatus!==7)return json({received:true,fulfilled:false});
     if(!parsePaidEvent(event))return json({error:"invalid_paid_event"},400);
+    // Shared-store testing must never call commercial settlement. A signed paid event alone is insufficient.
+    if(env.PAYMENTO_SHARED_STORE_TEST==="true")return json({received:true,fulfilled:false,test_mode:true},503);
     // Paid events remain blocked until amount evidence and durable reconciliation are available.
     return json({error:"settlement_not_ready"},503);
   }
