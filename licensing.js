@@ -1,6 +1,6 @@
 // Service-role RPC transport; no credentials in responses.
 export async function rpc(env,name,args) {
- if(!["ohub_activate_license","ohub_settle_order"].includes(name)) throw Error("invalid_rpc");
+ if(!["ohub_activate_license","ohub_settle_order","ohub_create_order","ohub_bind_invoice","ohub_claim_status"].includes(name)) throw Error("invalid_rpc");
  const url=new URL(env.SUPABASE_URL.trim());
  if(url.protocol!=="https:"||!url.hostname.endsWith(".supabase.co")||url.username||url.password||url.port) throw Error("invalid_url");
  const key=env.SUPABASE_SECRET_KEY.trim();

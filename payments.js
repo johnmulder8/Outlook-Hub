@@ -1,3 +1,4 @@
+import { startCheckout, claimStatus, checkoutDiagnostic } from "./checkout.js";
 import { rpc, activate, readSmallJson } from "./licensing.js";
 import { paymento, verifySignature } from "./paymento.js";
 // Fail-closed payment integration foundation. No money movement or license issuance.
@@ -70,8 +71,19 @@ export async function paymentRoute(request, env) {
     // Do not acknowledge a valid payment until durable settlement is implemented.
     return json({error:"settlement_not_ready"},503);
   }
+  if (path === "/api/payments/checkout-check") {
+    if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+    try{return json(await checkoutDiagnostic(env));}catch{return json({checkout_rpc_connected:false,error:"checkout_rpc_unavailable"},503);}
+  }
+  if (path === "/api/payments/order-status") {
+    if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+    if(env.CHECKOUT_ROLLOUT_ENABLED!=="true")return json({error:"checkout_disabled"},503);
+    let input;try{input=await readSmallJson(request);}catch{return json({error:"invalid_request"},400);}
+    try{return json(await claimStatus(env,input));}catch{return json({error:"status_unavailable"},503);}
+  }
   if (path === "/api/payments/checkout") {
     if (request.method !== "POST") return json({error:"method_not_allowed"},405);
+    // Deliberately fail closed until verified fulfillment and reconciliation are ready.
     return json({error:"payments_not_ready"},503);
   }
   return json({error:"not_found"},404);

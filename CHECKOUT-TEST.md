@@ -1,0 +1,2 @@
+# Checkout transport
+GET /api/payments/checkout-check verifies claim-status RPC connectivity using an invalid claim and zero UUID; no writes. Checkout creation helper uses server-priced orders and random bearer claims, but is deliberately not invoked by the public route. Order-status route is separately disabled. Before launch implement durable invoice reconciliation (including failures after invoice creation), rate limits, verified payment amount/currency and final status, secure recoverable license delivery, and desktop integration. No real invoice test performed.
