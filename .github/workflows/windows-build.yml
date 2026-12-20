@@ -1,6 +1,11 @@
 name: Windows build
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish public release (only after local installer testing)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -59,3 +64,29 @@ jobs:
           path: installer-output/
           if-no-files-found: error
           retention-days: 7
+  publish:
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: outlook-hub-public-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OutlookHub-1.0-Installer-test
+          path: release
+      - name: Verify installer and publish
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c OutlookHub-Setup-1.0.exe.sha256
+          cp OutlookHub-Setup-1.0.exe OutlookHub-Setup.exe
+          sha256sum OutlookHub-Setup.exe > OutlookHub-Setup.exe.sha256
+          repo=johnmulder8/Outlook-Hub-Downloads
+          gh release create v1.0.0 --repo "$repo" --draft --title "Outlook Hub 1.0" --notes "Windows desktop installer. Unsigned; Gmail access is subject to Google authorization."
+          gh release upload v1.0.0 OutlookHub-Setup.exe OutlookHub-Setup.exe.sha256 OutlookHub-Setup-1.0.exe OutlookHub-Setup-1.0.exe.sha256 --repo "$repo"
+          gh release edit v1.0.0 --repo "$repo" --draft=false --latest
