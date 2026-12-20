@@ -20,3 +20,12 @@ export async function settleVerifiedPayment(env,order,verified) {
  if(typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))throw Error("settlement_failed");
  return {license_id:id};
 }
+
+export async function retrieveLicense(env,input) {
+ if(!input||typeof input.order_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id)||typeof input.claim!=="string"||!/^[a-f0-9]{64}$/.test(input.claim))return {available:false};
+ const row=await rpc(env,"ohub_license_claim",{p_order:input.order_id,p_claim_hash:await sha256(input.claim)});
+ if(!row?.id)return {available:false};
+ const license=await deriveLicense(env,row);
+ if(await sha256(license)!==row.license_key_hash)throw Error("license_recovery_mismatch");
+ return {available:true,license,plan:row.plan,expires_at:row.expires_at};
+}

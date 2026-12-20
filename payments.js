@@ -1,3 +1,4 @@
+import { retrieveLicense } from "./fulfillment.js";
 import { startCheckout, claimStatus, checkoutDiagnostic } from "./checkout.js";
 import { rpc, activate, readSmallJson } from "./licensing.js";
 import { paymento, verifySignature } from "./paymento.js";
@@ -70,6 +71,21 @@ export async function paymentRoute(request, env) {
     if(!await verifySignature(raw,request.headers.get("x-hmac-sha256-signature"),env.PAYMENTO_SECRET_KEY)) return json({error:"invalid_signature"},401);
     // Do not acknowledge a valid payment until durable settlement is implemented.
     return json({error:"settlement_not_ready"},503);
+  }
+  if (path === "/api/payments/license-claim-check") {
+    if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+    try{
+      const result=await rpc(env,"ohub_license_claim",{p_order:"00000000-0000-0000-0000-000000000000",p_claim_hash:""});
+      if(!result||Object.keys(result).length!==0)throw Error("unexpected_result");
+      return json({license_claim_rpc_connected:true,license_delivery_enabled:false});
+    }catch{return json({license_claim_rpc_connected:false,error:"license_claim_rpc_unavailable"},503);}
+  }
+  if (path === "/api/payments/license-claim") {
+    if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+    // Keep disabled until verified fulfillment, secret provisioning and rate limits.
+    if(env.LICENSE_DELIVERY_ENABLED!=="true")return json({error:"license_delivery_disabled"},503);
+    let input;try{input=await readSmallJson(request);}catch{return json({error:"invalid_request"},400);}
+    try{return json(await retrieveLicense(env,input));}catch{return json({error:"license_delivery_unavailable"},503);}
   }
   if (path === "/api/payments/checkout-check") {
     if(request.method!=="GET")return json({error:"method_not_allowed"},405);

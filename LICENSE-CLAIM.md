@@ -1,0 +1,2 @@
+# License retrieval staging
+Apply supabase/license-claim.sql. GET /api/payments/license-claim-check tests the RPC with an invalid claim, no writes. The POST retrieval endpoint is disabled by default. It requires the private purchase credential and verifies the regenerated license against the stored hash. Never enable before rate limits, secret provisioning, independently verified settlement and functional tests. No actual license was generated or retrieved.
