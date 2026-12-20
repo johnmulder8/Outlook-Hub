@@ -1,7 +1,9 @@
+import { paymentRoute } from "./payments.js";
 const base = "https://github.com/johnmulder8/Outlook-Hub-Downloads/releases/latest/download/";
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path.startsWith("/api/payments/")) return paymentRoute(request, env);
     const file = path === "/download/version" ? "version.json" : path === "/download/windows" ? "OutlookHub-Setup.exe" : path === "/download/windows/sha256" ? "OutlookHub-Setup.exe.sha256" : null;
     if (!file) return env.ASSETS.fetch(request);
     if (!["GET", "HEAD"].includes(request.method)) return new Response("Method not allowed", {status:405, headers:{Allow:"GET, HEAD"}});

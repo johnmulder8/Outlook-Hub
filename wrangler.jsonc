@@ -8,7 +8,13 @@
     "run_worker_first": [
       "/download/windows",
       "/download/windows/sha256",
-      "/download/version"
+      "/download/version",
+      "/api/payments/*"
     ]
+  },
+  "vars": {
+    "PAYMENT_PROVIDER": "paymento",
+    "PAYMENTS_ENABLED": "false",
+    "SUPABASE_URL": "https://ezttzhdhbbwxqolqsjaa.supabase.co"
   }
 }
