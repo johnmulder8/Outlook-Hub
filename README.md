@@ -1,8 +1,8 @@
-# Outlook Hub 5.1 — Windows mail workspace
+# Outlook Hub 1.0 — Windows mail workspace
 
 A MultiMail-inspired, grouped Outlook and Gmail workspace. Outlook uses independent embedded browser profiles; Gmail uses a native mailbox view backed by the Gmail API. External browser windows remain optional for the Google website, Calendar and Contacts. Independent prototype, not an official Microsoft, Google or MultiMail product.
 
-## What's new in 5.1
+## What's new in 1.0
 
 Metadata-only workspace export and restore into an empty workspace (fresh account IDs and sign-in required), formatted Gmail composition (bold, italic, underline with plain-text MIME alternative), informational plan screen, manual GitHub release link and Stripe setup plan. Payments and license enforcement remain disabled. Incoming mail remains plain text. Windows runtime and regression testing are pending.
 
