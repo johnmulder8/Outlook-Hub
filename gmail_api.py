@@ -173,8 +173,9 @@ class GmailClient:
         m=parse_message(unb64(d['raw']));m['unread']='UNREAD' in d.get('labelIds',[]);m['thread_id']=d.get('threadId');return m
     def modify(self,ident,add=(),remove=()):return self.request('POST','messages/'+quote(ident,safe='')+'/modify',body={'addLabelIds':list(add),'removeLabelIds':list(remove)})
     def trash(self,ident):return self.request('POST','messages/'+quote(ident,safe='')+'/trash')
-    def send(self,to,subject,text,attachments=(),reply=None):
+    def send(self,to,subject,text,attachments=(),reply=None,html_body=None):
         self.access();message=EmailMessage();message['From']=self.token['email'];message['To']=to;message['Subject']=subject;message.set_content(text)
+        if html_body is not None:message.add_alternative(html_body,subtype='html')
         if reply and reply.get('message_id'):
             message['In-Reply-To']=reply['message_id'];message['References']=' '.join(filter(None,[reply.get('references'),reply['message_id']]))
         for name,data in attachments:message.add_attachment(data,maintype='application',subtype='octet-stream',filename=name)

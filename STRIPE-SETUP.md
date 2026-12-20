@@ -1,0 +1,4 @@
+# Stripe integration plan (disabled)
+No checkout endpoints, API keys, payment links, webhook receiver or license server are deployed. The desktop plan screen is informational only.
+Use Stripe test mode first. Create recurring prices for Pro USD 4.99 monthly / 39.99 yearly and Business USD 9.99 monthly / 79.99 yearly, and a one-time Lifetime USD 79 price. Store price IDs and secret keys on a separately hosted backend, never in GitHub Pages or desktop source.
+Backend must authenticate the customer, map plan identifiers to server-side price IDs, create Checkout sessions and Customer Portal sessions, verify webhook signatures using raw request bytes, handle duplicate events and out-of-order delivery, reconcile subscription status and refunds, and issue signed expiring license entitlements. Lifetime terms must be finalized before sale. Keep existing features unlocked until validation, migration and offline behavior are tested. Never send mailbox data to Stripe.

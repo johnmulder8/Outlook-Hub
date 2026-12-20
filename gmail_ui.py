@@ -3,8 +3,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import threading,time
 from PySide6.QtCore import Qt,QTimer
+from PySide6.QtGui import QTextCharFormat,QFont
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QComboBox,
-    QListWidget,QListWidgetItem,QSplitter,QPlainTextEdit,QDialog,QFormLayout,QDialogButtonBox,QMessageBox,QFileDialog)
+    QListWidget,QListWidgetItem,QSplitter,QPlainTextEdit,QTextEdit,QDialog,QFormLayout,QDialogButtonBox,QMessageBox,QFileDialog)
 from gmail_api import GmailClient,ProtectedStore,GmailError,NeedsAuth,POLL_SECONDS
 
 class GmailJobs:
@@ -179,7 +180,10 @@ class GmailPanel(QWidget):
         reply_data=dict(self.message) if reply and self.message else None
         self.jobs.paused.add(self.ident)
         try:
-            d=SendDialog(self);d.setWindowTitle('Compose Gmail message');d.resize(620,440);l=QVBoxLayout(d);form=QFormLayout();to=QLineEdit(reply_data['reply_to'] if reply_data else '');subject=QLineEdit(('Re: '+reply_data['subject'] if not reply_data['subject'].lower().startswith('re:') else reply_data['subject']) if reply_data else '');form.addRow('To',to);form.addRow('Subject',subject);l.addLayout(form);body=QPlainTextEdit();l.addWidget(body,1)
+            d=SendDialog(self);d.setWindowTitle('Compose Gmail message');d.resize(620,440);l=QVBoxLayout(d);form=QFormLayout();to=QLineEdit(reply_data['reply_to'] if reply_data else '');subject=QLineEdit(('Re: '+reply_data['subject'] if not reply_data['subject'].lower().startswith('re:') else reply_data['subject']) if reply_data else '');form.addRow('To',to);form.addRow('Subject',subject);l.addLayout(form);body=QTextEdit();body.setAcceptRichText(False);format_row=QHBoxLayout();format_buttons=[]
+            for label,method in [('Bold',lambda checked:body.setFontWeight(QFont.Weight.Bold if checked else QFont.Weight.Normal)),('Italic',body.setFontItalic),('Underline',body.setFontUnderline)]:
+                button=QPushButton(label);button.setCheckable(True);button.toggled.connect(method);format_row.addWidget(button);format_buttons.append(button)
+            format_row.addStretch();l.addLayout(format_row);l.addWidget(body,1)
             files=[];file_label=QLabel('No attachments');file_label.setWordWrap(True);file_label.setTextFormat(Qt.TextFormat.PlainText);l.addWidget(file_label)
             attach=QPushButton('Choose attachments…');l.addWidget(attach)
             def choose():
@@ -194,21 +198,21 @@ class GmailPanel(QWidget):
             attach.clicked.connect(choose)
             buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel);send=buttons.addButton('Send',QDialogButtonBox.ButtonRole.AcceptRole);buttons.rejected.connect(d.reject);l.addWidget(buttons)
             def submit():
-                recipient=to.text().strip();sub=subject.text();text=body.toPlainText()
+                recipient=to.text().strip();sub=subject.text();text=body.toPlainText();rich=body.toHtml()
                 if not recipient or '\n' in recipient or '\r' in recipient:QMessageBox.warning(d,'Send','Enter a recipient.');return
                 if QMessageBox.question(d,'Send email','Send this message from '+(self.account.get('email') or self.account['label'])+' to '+recipient+'?')!=QMessageBox.StandardButton.Yes:return
-                for w in (to,subject,body,attach,buttons):w.setEnabled(False)
+                for w in (to,subject,body,attach,buttons,*format_buttons):w.setEnabled(False)
                 d.sending=True
                 def done(result,error):
                     d.sending=False
                     if error:
-                        for w in (to,subject,body,attach,buttons):w.setEnabled(True)
+                        for w in (to,subject,body,attach,buttons,*format_buttons):w.setEnabled(True)
                         QMessageBox.warning(d,'Send failed',error+'\nCheck Sent before retrying. Your draft is still here.')
                     else:self.notice.setText('Message sent.');d.accept()
                     self.update_controls()
-                if not self.jobs.submit(self.account,lambda c:c.send(recipient,sub,text,tuple(files),reply_data),done):
+                if not self.jobs.submit(self.account,lambda c:c.send(recipient,sub,text,tuple(files),reply_data,html_body=rich),done):
                     d.sending=False
-                    for w in (to,subject,body,attach,buttons):w.setEnabled(True)
+                    for w in (to,subject,body,attach,buttons,*format_buttons):w.setEnabled(True)
                     QMessageBox.warning(d,'Send','Gmail is busy. Try again.')
                 else:d.setWindowTitle('Sending Gmail message…')
             send.clicked.connect(submit);d.exec()

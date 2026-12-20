@@ -1,4 +1,4 @@
-"""Outlook Hub 5.0 — grouped mailbox workspace with desktop unread indicators."""
+"""Outlook Hub 5.1 — grouped mailbox workspace with desktop unread indicators."""
 import sys, os, uuid, html, tempfile, time
 from pathlib import Path
 from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account, profile_path,
@@ -6,6 +6,8 @@ from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account
                        SIDEBAR_MIN, SIDEBAR_MAX, sidebar_width, account_matches, startup_account, summary_text, preload_targets)
 
 from onboarding import provider_for
+from workspace_backup import export_backup, restore_backup
+from commercial import PLANS, PRICING_URL, RELEASES_URL
 from gmail_browser import open_gmail, GMAIL_URL
 from gmail_api import gmail_badge, GmailError
 from gmail_ui import GmailJobs, GmailPanel
@@ -182,7 +184,7 @@ class AccountList(QListWidget):
 
 class Window(QMainWindow):
     def __init__(self,workspace,offline=False):
-        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.gmail_panels={};self.gmail_jobs=GmailJobs(self);self.setWindowTitle('Outlook Hub 5.0');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
+        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.gmail_panels={};self.gmail_jobs=GmailJobs(self);self.setWindowTitle('Outlook Hub 5.1');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open Outlook Hub',self.restore);menu.addAction('Exit',self.quit);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda r:self.restore() if r==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
         self.update_desktop_badges(self.icon_state,force=True)
@@ -200,7 +202,7 @@ class Window(QMainWindow):
         root=QWidget();self.setCentralWidget(root);layout=QHBoxLayout(root);layout.setContentsMargins(0,0,0,0);layout.setSpacing(0)
         self.splitter=QSplitter(Qt.Orientation.Horizontal);self.splitter.setChildrenCollapsible(False);self.splitter.setOpaqueResize(False);self.splitter.setHandleWidth(6);layout.addWidget(self.splitter)
         side=self.side=QWidget();side.setObjectName('sidebar');side.setMinimumWidth(SIDEBAR_MIN);side.setMaximumWidth(SIDEBAR_MAX);s=QVBoxLayout(side);s.setContentsMargins(14,20,14,14);s.setSpacing(10)
-        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('5.0');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
+        brandrow=QHBoxLayout();mark=QLabel();mark.setPixmap(app_icon().pixmap(34,34));brandrow.addWidget(mark);brand=QLabel('Outlook Hub');brand.setObjectName('brand');brandrow.addWidget(brand,1);version=QLabel('5.1');version.setObjectName('version');brandrow.addWidget(version);s.addLayout(brandrow)
         self.summary=QLabel('');self.summary.setObjectName('summary');self.summary.setWordWrap(True);s.addWidget(self.summary)
         self.search=QLineEdit();self.search.setPlaceholderText('Search accounts or groups…');self.search.setClearButtonEnabled(True);s.addWidget(self.search)
         self.list_hint=QLabel('MAILBOXES  ·  DRAG TO REORDER');self.list_hint.setObjectName('muted');s.addWidget(self.list_hint)
@@ -212,7 +214,7 @@ class Window(QMainWindow):
         for label,fn in [('Mail',lambda:self.go('mail')),('Calendar',lambda:self.go('calendar')),('Contacts',lambda:self.go('people')),('←',lambda:self.web_action('back')),('↻',lambda:self.web_action('reload')),('Browser',self.external)]:
             button=QPushButton(label);button.setObjectName('nav');button.setToolTip({'←':'Go back','↻':'Reload mailbox','Browser':'Open in browser'}.get(label,label));button.clicked.connect(fn);top.addWidget(button);self.nav.append(button)
         b.addWidget(bar);self.address=QLabel('');self.address.setObjectName('address');self.address.setTextFormat(Qt.TextFormat.PlainText);self.address.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred);self.address.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);b.addWidget(self.address)
-        self.stack=QStackedWidget();self.home=QWidget();h=QVBoxLayout(self.home);h.setContentsMargins(48,40,48,40);h.addStretch();eyebrow=QLabel('OUTLOOK HUB  /  WORKSPACE 5.0');eyebrow.setObjectName('eyebrow');h.addWidget(eyebrow);headline=QLabel('Every inbox.\nOne powerful workspace.');headline.setObjectName('hero');headline.setWordWrap(True);h.addWidget(headline);desc=QLabel('Organize accounts in groups and switch between mailboxes without mixing login sessions.');desc.setWordWrap(True);desc.setObjectName('description');h.addWidget(desc);h.addSpacing(20)
+        self.stack=QStackedWidget();self.home=QWidget();h=QVBoxLayout(self.home);h.setContentsMargins(48,40,48,40);h.addStretch();eyebrow=QLabel('OUTLOOK HUB  /  WORKSPACE 5.1');eyebrow.setObjectName('eyebrow');h.addWidget(eyebrow);headline=QLabel('Every inbox.\nOne powerful workspace.');headline.setObjectName('hero');headline.setWordWrap(True);h.addWidget(headline);desc=QLabel('Organize accounts in groups and switch between mailboxes without mixing login sessions.');desc.setWordWrap(True);desc.setObjectName('description');h.addWidget(desc);h.addSpacing(20)
         for text,fn in [('＋ Add an account',self.add_account),('Website and pricing',lambda:QDesktopServices.openUrl(QUrl('https://johnmulder8.github.io/Outlook-Hub/pricing.html'))),('Help and documentation',lambda:QDesktopServices.openUrl(QUrl('https://johnmulder8.github.io/Outlook-Hub/support.html')))]:
             button=QPushButton(text);button.setMaximumWidth(300);button.setObjectName('accent' if text.startswith('＋') else '');button.clicked.connect(fn);h.addWidget(button)
         info=QLabel('Outlook Inbox counts are read from its web view. Gmail connects through Google OAuth and synchronizes through the Gmail API.');info.setWordWrap(True);info.setObjectName('muted');h.addSpacing(15);h.addWidget(info);h.addStretch();self.stack.addWidget(self.home);b.addWidget(self.stack,1);self.status=QLabel('Ready');self.status.setObjectName('status');self.status.setTextFormat(Qt.TextFormat.PlainText);b.addWidget(self.status);self.splitter.addWidget(body);self.splitter.setStretchFactor(0,0);self.splitter.setStretchFactor(1,1);self.splitter.splitterMoved.connect(self.sidebar_resized)
@@ -506,12 +508,34 @@ class Window(QMainWindow):
         if getattr(self,'taskbar_msg',0) and is_taskbar_message(message,self.taskbar_msg):
             self.taskbar_ready=True;QTimer.singleShot(0,lambda:self.update_desktop_badges(self.icon_state,force=True))
         return super().nativeEvent(event_type,message)
+    def backup_workspace(self):
+        if self.offline:return
+        path,_=QFileDialog.getSaveFileName(self,'Export workspace backup','OutlookHub-backup.json','JSON (*.json)')
+        if not path:return
+        try:
+            export_backup(self.ws,path)
+            QMessageBox.information(self,'Backup','Workspace exported. Contains account names and email addresses, but no login credentials or messages. Keep it private.')
+        except (OSError,ValueError,RuntimeError) as e:QMessageBox.warning(self,'Backup',str(e))
+    def restore_workspace(self):
+        if self.offline:return
+        path,_=QFileDialog.getOpenFileName(self,'Restore workspace','','JSON (*.json)')
+        if not path:return
+        if QMessageBox.question(self,'Restore workspace','Restore into this empty workspace? Accounts will need fresh sign-in.')!=QMessageBox.StandardButton.Yes:return
+        try:
+            restore_backup(self.ws,path);self.apply_theme();self.rebuild();self.restore_sidebar()
+            QMessageBox.information(self,'Restore','Workspace restored. Sign in to each account again.')
+        except (OSError,ValueError,RuntimeError,TypeError) as e:QMessageBox.warning(self,'Restore',str(e))
+    def plans(self):
+        QMessageBox.information(self,'Plans and licensing','Commercial preview — all existing features remain unlocked.\n\n'+'\n'.join(name+': '+price for name,price in PLANS)+'\n\nPayments and license activation are not configured.')
     def settings(self):
         d=QDialog(self);d.setWindowTitle('Workspace settings');d.setMinimumWidth(455);l=QVBoxLayout(d);l.setContentsMargins(20,18,20,18);l.setSpacing(12);opts={};heading=QLabel('Preferences');heading.setObjectName('heading');l.addWidget(heading)
         for key,label in [('dark','Dark workspace appearance'),('tray','Hide workspace to system tray when closing'),('startup','Open workspace at Windows sign-in'),('block_ads','Block Outlook web advertisements (experimental)'),('preload_mailboxes','Load Outlook mailboxes in background at startup (uses more memory)')]:
             c=QCheckBox(label);c.setChecked(self.ws.data[key]);l.addWidget(c);opts[key]=c
         note=QLabel('Taskbar and tray badges show available Outlook and Gmail Inbox unread counts. Gmail checks run every 30 seconds for connected accounts, even when hidden. If Outlook stops loading with ad blocking enabled, turn it off and refresh. Outlook web pages use their own theme settings.');note.setWordWrap(True);l.addWidget(note);buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject);l.addWidget(buttons)
         setup=QPushButton('Administrator: configure Google OAuth client');setup.setEnabled(not self.offline);setup.clicked.connect(lambda:self.gmail_jobs.import_client(d));l.insertWidget(l.count()-1,setup)
+        for label,action in [('Export workspace backup',self.backup_workspace),('Restore backup (empty workspace only)',self.restore_workspace),('Plans and licensing',self.plans),('View pricing',lambda:QDesktopServices.openUrl(QUrl(PRICING_URL))),('Check releases',lambda:QDesktopServices.openUrl(QUrl(RELEASES_URL)))]:
+            button=QPushButton(label);button.clicked.connect(action);l.insertWidget(l.count()-1,button)
+            if self.offline and label.startswith(('Export','Restore')):button.setEnabled(False)
         result=d.exec()
         if result:
             try:
@@ -533,14 +557,14 @@ class Window(QMainWindow):
         event.accept();QTimer.singleShot(0,QApplication.instance().quit)
 
 def main():
-    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 5.0');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
+    app=QApplication(sys.argv);app.setApplicationName('Outlook Hub 5.1');app.setWindowIcon(app_icon());ROOT.mkdir(parents=True,exist_ok=True);lock=QLockFile(str(ROOT/'workspace-v3.lock'))
     if not lock.tryLock(0):QMessageBox.information(None,'Outlook Hub','The workspace is already running. Check your taskbar or system tray.');return 0
     offline='--offline' in sys.argv
     if offline:
         with tempfile.TemporaryDirectory(prefix='outlookhub-preview-') as tmp:
             ws=Workspace(Path(tmp)/'preview.json')
             g=ws.add_group('Projects');h=ws.add_group('Personal');ws.add(new_account('Work Outlook','work@example.test','Outlook',COLORS[0],g,'Work / school'));ws.add(new_account('Personal Outlook','personal@example.test','Outlook',COLORS[1],h));ws.add(new_account('Sample Gmail','gmail@example.test','Gmail',COLORS[2],h))
-            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 5.0 · Offline demo (sample counts)');w.show();return app.exec()
+            w=Window(ws,offline=True);now=time.monotonic();w.web_badges={a['id']:(n,now) for a,n in zip(ws.accounts,(7,5,0)) if a['kind']=='Outlook'};w.render_badges();w.setWindowTitle('Outlook Hub 5.1 · Offline demo (sample counts)');w.show();return app.exec()
     w=Window(Workspace());w.show();return app.exec()
 
 if __name__=='__main__':sys.exit(main())
