@@ -1,0 +1,13 @@
+{
+  "name": "outlook-hub",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-20",
+  "assets": {
+    "directory": "./docs",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/download/windows",
+      "/download/windows/sha256"
+    ]
+  }
+}
