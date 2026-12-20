@@ -1,0 +1,2 @@
+# Licensing RPC integration
+GET /api/payments/licensing-check invokes the installed activation RPC with deliberately invalid hashes; SQL returns before writing. Expect licensing_rpc_connected true. POST /api/payments/activate is disabled by default. Do not enable until rate limiting, secure license delivery, verified settlement and desktop integration are tested. No checkout or fulfillment is enabled by this change.

@@ -1,3 +1,4 @@
+import { rpc, activate, readSmallJson } from "./licensing.js";
 import { paymento, verifySignature } from "./paymento.js";
 // Fail-closed payment integration foundation. No money movement or license issuance.
 const json = (data, status=200) => new Response(JSON.stringify(data), {
@@ -33,6 +34,22 @@ export async function paymentRoute(request, env) {
       if (!Array.isArray(rows)) return json({error:"plans_unavailable",reason:"unexpected_response"},503);
       return json({plans:rows.map(({id,name,price_cents,currency,duration_months})=>({id,name,price_cents,currency,duration_months})),checkout_enabled:false});
     } catch (error) { return json({error:"plans_unavailable",reason:stage === "fetch" ? "database_network_error" : stage === "headers" ? "invalid_request_headers" : stage === "configuration" ? "invalid_database_configuration" : "database_response_error",error_type:error?.name === "AbortError" ? "timeout" : error instanceof TypeError ? "type_error" : "other"},503); }
+  }
+  if (path === "/api/payments/licensing-check") {
+    if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+    try {
+      // Invalid hash is rejected by SQL before any table write.
+      const result=await rpc(env,"ohub_activate_license",{p_hash:"",p_device:"",p_version:"diagnostic"});
+      if(result?.active!==false)throw Error("unexpected_result");
+      return json({licensing_rpc_connected:true,activation_enabled:false,checkout_enabled:false});
+    } catch {return json({licensing_rpc_connected:false,error:"licensing_rpc_unavailable"},503);}
+  }
+  if (path === "/api/payments/activate") {
+    if(request.method!=="POST")return json({error:"method_not_allowed"},405);
+    // Separate rollout gate: requires abuse controls and desktop integration.
+    if(env.LICENSE_ACTIVATION_ENABLED!=="true")return json({error:"activation_disabled"},503);
+    let input;try{input=await readSmallJson(request);}catch{return json({error:"invalid_request"},400);}
+    try{return json(await activate(env,input));}catch{return json({error:"activation_unavailable"},503);}
   }
   if (path === "/api/payments/provider-check") {
     if (request.method !== "GET") return json({error:"method_not_allowed"},405);
