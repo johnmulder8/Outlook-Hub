@@ -1,0 +1,2 @@
+# Transactional synthetic settlement test
+Run the entire supabase/test-settlement.sql script as one query in Supabase SQL Editor. It uses a random synthetic customer, order and license hash, tests wrong amount rejection, duplicate settlement, activation, device limit and revocation, then rolls back. No Paymento API calls occur. If an error occurs, do not run a commit; issue ROLLBACK if necessary. This tests database behavior only, not provider verification or real payment fulfillment. Checkout remains disabled.
