@@ -53,6 +53,14 @@ export async function paymentRoute(request, env) {
     let input;try{input=await readSmallJson(request);}catch{return json({error:"invalid_request"},400);}
     try{return json(await activate(env,input));}catch{return json({error:"activation_unavailable"},503);}
   }
+  if (path === "/api/payments/testnet-readiness") {
+    if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+    try {
+      const coins=await paymento(env,"/payment/coins");
+      const ready=Array.isArray(coins)&&coins.filter(c=>c?.shortcut==="SepETH"&&c?.name==="Ethereum Testnet").length===1;
+      return json({test_asset_confirmed:ready,asset:"SepETH",production_checkout_blocked:true,test_invoice_enabled:false,commercial_fulfillment_enabled:false});
+    }catch{return json({error:"testnet_readiness_failed"},503);}
+  }
   if (path === "/api/payments/testnet-check") {
     if(request.method!=="GET")return json({error:"method_not_allowed"},405);
     try {
