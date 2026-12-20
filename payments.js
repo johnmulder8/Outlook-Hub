@@ -1,4 +1,4 @@
-import { retrieveLicense } from "./fulfillment.js";
+import { retrieveLicense, deriveLicense } from "./fulfillment.js";
 import { startCheckout, claimStatus, checkoutDiagnostic } from "./checkout.js";
 import { rpc, activate, readSmallJson } from "./licensing.js";
 import { paymento, verifySignature } from "./paymento.js";
@@ -71,6 +71,17 @@ export async function paymentRoute(request, env) {
     if(!await verifySignature(raw,request.headers.get("x-hmac-sha256-signature"),env.PAYMENTO_SECRET_KEY)) return json({error:"invalid_signature"},401);
     // Do not acknowledge a valid payment until durable settlement is implemented.
     return json({error:"settlement_not_ready"},503);
+  }
+  if (path === "/api/payments/license-crypto-check") {
+    if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+    try {
+      const fixture={id:"00000000-0000-0000-0000-000000000000",claim_hash:"0".repeat(64)};
+      const a=await deriveLicense(env,fixture);
+      const b=await deriveLicense(env,fixture);
+      const c=await deriveLicense(env,{...fixture,claim_hash:"1".repeat(64)});
+      if(!/^OHUB-[a-f0-9]{64}$/.test(a)||a!==b||a===c)throw Error("crypto_check_failed");
+      return json({license_crypto_ready:true,deterministic_recovery:true,distinct_claims:true,checkout_enabled:false});
+    }catch{return json({license_crypto_ready:false,error:"license_crypto_unavailable"},503);}
   }
   if (path === "/api/payments/license-claim-check") {
     if(request.method!=="GET")return json({error:"method_not_allowed"},405);
