@@ -1,7 +1,7 @@
 import { retrieveLicense, deriveLicense } from "./fulfillment.js";
 import { startCheckout, claimStatus, checkoutDiagnostic } from "./checkout.js";
 import { rpc, activate, readSmallJson } from "./licensing.js";
-import { paymento, verifySignature } from "./paymento.js";
+import { paymento, verifySignature, parsePaidEvent } from "./paymento.js";
 // Fail-closed payment integration foundation. No money movement or license issuance.
 const json = (data, status=200) => new Response(JSON.stringify(data), {
   status, headers: {"Content-Type":"application/json", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"}
@@ -69,7 +69,11 @@ export async function paymentRoute(request, env) {
     while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>65536){await reader.cancel();return json({error:"too_large"},413);}chunks.push(value);}
     const raw=new Uint8Array(size);let offset=0;for(const chunk of chunks){raw.set(chunk,offset);offset+=chunk.length;}
     if(!await verifySignature(raw,request.headers.get("x-hmac-sha256-signature"),env.PAYMENTO_SECRET_KEY)) return json({error:"invalid_signature"},401);
-    // Do not acknowledge a valid payment until durable settlement is implemented.
+    let event;try{event=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw));}catch{return json({error:"invalid_payload"},400);}
+    if(!event||typeof event!=="object"||!Number.isInteger(event.OrderStatus))return json({error:"invalid_payload"},400);
+    if(event.OrderStatus!==7)return json({received:true,fulfilled:false});
+    if(!parsePaidEvent(event))return json({error:"invalid_paid_event"},400);
+    // Paid events remain blocked until amount evidence and durable reconciliation are available.
     return json({error:"settlement_not_ready"},503);
   }
   if (path === "/api/payments/license-crypto-check") {

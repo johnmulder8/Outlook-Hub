@@ -26,12 +26,18 @@ export async function verifySignature(raw, signature, secret) {
 export async function createInvoice(env, order) {
   if(env.PAYMENTS_ENABLED!=="true") throw Error("checkout_disabled");
   if(!Number.isSafeInteger(order.amount_cents)||order.amount_cents<=0||order.currency!=="USD") throw Error("invalid_order");
-  const token=await paymento(env,"/payment/request",{fiatAmount:(order.amount_cents/100).toFixed(2),fiatCurrency:order.currency,orderId:order.id,returnUrl:"https://outlook-hub.ohub.workers.dev/pricing",riskSpeed:1});
+  const token=await paymento(env,"/payment/request",{fiatAmount:(order.amount_cents/100).toFixed(2),fiatCurrency:order.currency,orderId:order.id,ReturnUrl:"https://outlook-hub.ohub.workers.dev/pricing",Speed:1});
   if(typeof token!=="string"||!/^[a-zA-Z0-9_-]{16,256}$/.test(token)) throw Error("invalid_token");
   return {token,checkoutUrl:"https://app.paymento.io/gateway?token="+encodeURIComponent(token)};
 }
 export async function verifyPaid(env, event, order) {
   if(event.OrderStatus!==7 || event.OrderId!==order.id || event.Token!==order.provider_order_id) return false;
   const result=await paymento(env,"/payment/verify",{token:event.Token});
-  return result?.token===order.provider_order_id && result?.orderId===order.id && result?.orderStatus===7;
+  return result?.token===order.provider_order_id && result?.orderId===order.id;
+}
+
+// Verification response does not attest fiat amount or currency. Never infer them.
+export function parsePaidEvent(event) {
+ if(event?.OrderStatus!==7||!Number.isSafeInteger(event.PaymentId)||event.PaymentId<=0||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(event.OrderId||"")||typeof event.Token!=="string"||!/^[a-zA-Z0-9_-]{16,256}$/.test(event.Token))return null;
+ return {order_id:event.OrderId,token:event.Token,payment_id:String(event.PaymentId)};
 }
