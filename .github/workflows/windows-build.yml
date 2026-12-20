@@ -1,0 +1,41 @@
+name: Windows build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt nuitka ordered-set zstandard
+      - name: Check Python syntax
+        run: python -m compileall -q .
+      - name: Compile Windows application
+        run: >
+          python -m nuitka --standalone --assume-yes-for-downloads
+          --enable-plugin=pyside6 --include-qt-plugins=all
+          --include-package=msal --include-package=msal_extensions
+          --include-module=pystray._win32 --include-package=winotify
+          --include-data-files=outlookhub.ico=outlookhub.ico
+          --windows-icon-from-ico=outlookhub.ico
+          --windows-console-mode=disable --output-dir=build
+          --output-filename=OutlookHub.exe
+          --product-name="Outlook Hub" --product-version=1.0.0.0
+          shell.py
+      - name: Verify executable exists
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'build/shell.dist/OutlookHub.exe')) { throw 'Executable missing' }
+          Get-FileHash 'build/shell.dist/OutlookHub.exe' -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OutlookHub-1.0-Windows-test
+          path: build/shell.dist/
+          if-no-files-found: error
+          retention-days: 7
