@@ -61,9 +61,9 @@ export async function paymentRoute(request, env) {
       const rows=Array.isArray(coins)?coins:null;
       const assets=rows?.map(row=>{
         if(typeof row==="string")return row.slice(0,80);
-        return Object.fromEntries(Object.entries(row||{}).filter(([k,v])=>/^(id|name|symbol|code|ticker|network|chain|coinId|coinName|isTestnet|isTestNetwork)$/i.test(k)&&["string","number","boolean"].includes(typeof v)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,80):v]));
+        return Object.fromEntries(Object.entries(row||{}).filter(([k,v])=>/^(id|name|shortcut|symbol|code|ticker|network|chain|coinId|coinName|isTestnet|isTestNetwork)$/i.test(k)&&["string","number","boolean"].includes(typeof v)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,80):v]));
       });
-      return json({provider_connected:true,asset_list_recognized:!!rows,assets:assets||[],asset_schema:rows?.map(row=>({name:typeof row?.name==="string"?row.name.slice(0,80):null,fields:Object.keys(row||{}).filter(k=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(k)).map(k=>({field:k,type:Array.isArray(row[k])?"array":typeof row[k]})),network_fields:Object.fromEntries(Object.entries(row||{}).filter(([k,v])=>/^(coin|currency|network|chain|asset|crypto)(id|code|symbol|name|type)$|^(isTest|testnet|isTestnet|isTestNetwork|symbol|ticker|shortName|abbreviation)$/i.test(k)&&["string","number","boolean"].includes(typeof v)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,80):v]))}))||[],checkout_enabled:false,test_invoice_enabled:false});
+      return json({provider_connected:true,asset_list_recognized:!!rows,assets:assets||[],asset_schema:rows?.map(row=>({name:typeof row?.name==="string"?row.name.slice(0,80):null,fields:Object.keys(row||{}).filter(k=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(k)).map(k=>({field:k,type:Array.isArray(row[k])?"array":typeof row[k]})),network_fields:Object.fromEntries(Object.entries(row||{}).filter(([k,v])=>/^(coin|currency|network|chain|asset|crypto)(id|code|symbol|name|type)$|^(isTest|testnet|isTestnet|isTestNetwork|shortcut|symbol|ticker|shortName|abbreviation)$/i.test(k)&&["string","number","boolean"].includes(typeof v)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,80):v]))}))||[],checkout_enabled:false,test_invoice_enabled:false});
     }catch{return json({provider_connected:false,error:"testnet_check_failed"},503);}
   }
   if (path === "/api/payments/provider-check") {
