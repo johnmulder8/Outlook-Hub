@@ -1,14 +1,17 @@
+#ifndef AppVersion
+#define AppVersion "1.0.1"
+#endif
 [Setup]
 AppId=OutlookHub.Desktop
 AppName=Outlook Hub
-AppVersion=1.0
+AppVersion={#AppVersion}
 AppPublisher=Outlook Hub
 AppPublisherURL=https://outlook-hub.ohub.workers.dev/
 DefaultDirName={localappdata}\Programs\Outlook Hub
 DefaultGroupName=Outlook Hub
 PrivilegesRequired=lowest
 OutputDir=..\installer-output
-OutputBaseFilename=OutlookHub-Setup-1.0
+OutputBaseFilename=OutlookHub-Setup-{#AppVersion}
 SetupIconFile=..\outlookhub.ico
 UninstallDisplayIcon={app}\OutlookHub.exe
 Compression=lzma2

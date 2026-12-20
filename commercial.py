@@ -1,5 +1,5 @@
 """Commercial preview; no network billing, license enforcement or secrets."""
-VERSION='1.0'
+VERSION='1.0.1'
 PAYMENTS_ENABLED=False
 LICENSE_ENFORCEMENT=False
 PRICING_URL='https://outlook-hub.ohub.workers.dev/pricing.html'
