@@ -7,7 +7,8 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/download/windows",
-      "/download/windows/sha256"
+      "/download/windows/sha256",
+      "/download/version"
     ]
   }
 }

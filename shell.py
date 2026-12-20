@@ -8,6 +8,7 @@ from workspace import (ROOT, Workspace, COLORS, URLS, new_account, clean_account
 from onboarding import provider_for
 from workspace_backup import export_backup, restore_backup
 from commercial import PLANS, PRICING_URL, RELEASES_URL
+from updates import UpdateChecker
 from gmail_browser import open_gmail, GMAIL_URL
 from gmail_api import gmail_badge, GmailError
 from gmail_ui import GmailJobs, GmailPanel
@@ -184,7 +185,7 @@ class AccountList(QListWidget):
 
 class Window(QMainWindow):
     def __init__(self,workspace,offline=False):
-        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.gmail_panels={};self.gmail_jobs=GmailJobs(self);self.setWindowTitle('Outlook Hub 1.0.1');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
+        super().__init__();self.ws=workspace;self.offline=offline;self.profiles={};self.views={};self.popups={};self.current=None;self.badges={};self.web_badges={};self.web_reports={};self.pending={};self.ad_checks={};self.interceptors={};self.exiting=False;self.preload_skipped=set();self.tray=None;self.icon_state=None;self.icon_label=None;self.taskbar_ready=False;self.taskbar_msg=taskbar_message();self.gmail_panels={};self.gmail_jobs=GmailJobs(self);self.updates=UpdateChecker(self,offline);self.setWindowTitle('Outlook Hub 1.0.1');self.resize(1380,850);self.setMinimumSize(850,550);self.setWindowIcon(app_icon());self.build();self.apply_theme();self.rebuild();self.show_home(remember=False)
         self.tray=QSystemTrayIcon(self.windowIcon(),self);menu=QMenu(self);menu.addAction('Open Outlook Hub',self.restore);menu.addAction('Exit',self.quit);self.tray.setContextMenu(menu);self.tray.activated.connect(lambda r:self.restore() if r==QSystemTrayIcon.ActivationReason.Trigger else None)
         if QSystemTrayIcon.isSystemTrayAvailable():self.tray.show()
         self.update_desktop_badges(self.icon_state,force=True)
@@ -198,6 +199,7 @@ class Window(QMainWindow):
                 for index,ident in enumerate(preload_targets(self.ws.accounts,initial)):
                     QTimer.singleShot(3000*(index+1),lambda i=ident:self.preload(i))
         QTimer.singleShot(0,self.restore_sidebar)
+        if not offline:QTimer.singleShot(15000,self.updates.check)
     def build(self):
         root=QWidget();self.setCentralWidget(root);layout=QHBoxLayout(root);layout.setContentsMargins(0,0,0,0);layout.setSpacing(0)
         self.splitter=QSplitter(Qt.Orientation.Horizontal);self.splitter.setChildrenCollapsible(False);self.splitter.setOpaqueResize(False);self.splitter.setHandleWidth(6);layout.addWidget(self.splitter)
@@ -533,7 +535,7 @@ class Window(QMainWindow):
             c=QCheckBox(label);c.setChecked(self.ws.data[key]);l.addWidget(c);opts[key]=c
         note=QLabel('Taskbar and tray badges show available Outlook and Gmail Inbox unread counts. Gmail checks run every 30 seconds for connected accounts, even when hidden. If Outlook stops loading with ad blocking enabled, turn it off and refresh. Outlook web pages use their own theme settings.');note.setWordWrap(True);l.addWidget(note);buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel);buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject);l.addWidget(buttons)
         setup=QPushButton('Administrator: configure Google OAuth client');setup.setEnabled(not self.offline);setup.clicked.connect(lambda:self.gmail_jobs.import_client(d));l.insertWidget(l.count()-1,setup)
-        for label,action in [('Export workspace backup',self.backup_workspace),('Restore backup (empty workspace only)',self.restore_workspace),('Plans and licensing',self.plans),('View pricing',lambda:QDesktopServices.openUrl(QUrl(PRICING_URL))),('Check releases',lambda:QDesktopServices.openUrl(QUrl(RELEASES_URL)))]:
+        for label,action in [('Export workspace backup',self.backup_workspace),('Restore backup (empty workspace only)',self.restore_workspace),('Plans and licensing',self.plans),('View pricing',lambda:QDesktopServices.openUrl(QUrl(PRICING_URL))),('Check for updates',lambda:self.updates.check(manual=True))]:
             button=QPushButton(label);button.clicked.connect(action);l.insertWidget(l.count()-1,button)
             if self.offline and label.startswith(('Export','Restore')):button.setEnabled(False)
         result=d.exec()
@@ -549,7 +551,7 @@ class Window(QMainWindow):
     def quit(self):self.exiting=True;self.close()
     def closeEvent(self,event):
         if not self.exiting and self.ws.data['tray'] and self.tray.isVisible():event.ignore();self.hide();return
-        self.exiting=True;self.gmail_jobs.close();self.save();self.tray.hide()
+        self.exiting=True;self.updates.close();self.gmail_jobs.close();self.save();self.tray.hide()
         if self.taskbar_ready:set_overlay(int(self.winId()),'','')
         for ident in list(self.views):
             for w in list(self.popups.get(ident,[])):w.close()
