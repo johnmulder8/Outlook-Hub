@@ -53,6 +53,19 @@ export async function paymentRoute(request, env) {
     let input;try{input=await readSmallJson(request);}catch{return json({error:"invalid_request"},400);}
     try{return json(await activate(env,input));}catch{return json({error:"activation_unavailable"},503);}
   }
+  if (path === "/api/payments/testnet-check") {
+    if(request.method!=="GET")return json({error:"method_not_allowed"},405);
+    try {
+      const coins=await paymento(env,"/payment/coins");
+      // Inspect only public asset identifiers, never addresses or merchant credentials.
+      const rows=Array.isArray(coins)?coins:null;
+      const assets=rows?.map(row=>{
+        if(typeof row==="string")return row.slice(0,80);
+        return Object.fromEntries(Object.entries(row||{}).filter(([k,v])=>/^(id|name|symbol|code|ticker|network|chain|coinId|coinName|isTestnet|isTestNetwork)$/i.test(k)&&["string","number","boolean"].includes(typeof v)).map(([k,v])=>[k,typeof v==="string"?v.slice(0,80):v]));
+      });
+      return json({provider_connected:true,asset_list_recognized:!!rows,assets:assets||[],checkout_enabled:false,test_invoice_enabled:false});
+    }catch{return json({provider_connected:false,error:"testnet_check_failed"},503);}
+  }
   if (path === "/api/payments/provider-check") {
     if (request.method !== "GET") return json({error:"method_not_allowed"},405);
     try {
