@@ -1,3 +1,4 @@
+import { paymento, verifySignature } from "./paymento.js";
 // Fail-closed payment integration foundation. No money movement or license issuance.
 const json = (data, status=200) => new Response(JSON.stringify(data), {
   status, headers: {"Content-Type":"application/json", "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"}
@@ -33,7 +34,26 @@ export async function paymentRoute(request, env) {
       return json({plans:rows.map(({id,name,price_cents,currency,duration_months})=>({id,name,price_cents,currency,duration_months})),checkout_enabled:false});
     } catch (error) { return json({error:"plans_unavailable",reason:stage === "fetch" ? "database_network_error" : stage === "headers" ? "invalid_request_headers" : stage === "configuration" ? "invalid_database_configuration" : "database_response_error",error_type:error?.name === "AbortError" ? "timeout" : error instanceof TypeError ? "type_error" : "other"},503); }
   }
-  if (path === "/api/payments/ipn" || path === "/api/payments/checkout") {
+  if (path === "/api/payments/provider-check") {
+    if (request.method !== "GET") return json({error:"method_not_allowed"},405);
+    try {
+      const coins=await paymento(env,"/payment/coins");
+      return json({provider:"paymento",connected:true,checkout_enabled:false});
+    } catch { return json({provider:"paymento",connected:false,error:"provider_check_failed"},503); }
+  }
+  if (path === "/api/payments/ipn") {
+    if (request.method !== "POST") return json({error:"method_not_allowed"},405);
+    if (Number(request.headers.get("content-length"))>65536) return json({error:"too_large"},413);
+    const reader=request.body?.getReader();
+    if(!reader) return json({error:"missing_body"},400);
+    const chunks=[];let size=0;
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>65536){await reader.cancel();return json({error:"too_large"},413);}chunks.push(value);}
+    const raw=new Uint8Array(size);let offset=0;for(const chunk of chunks){raw.set(chunk,offset);offset+=chunk.length;}
+    if(!await verifySignature(raw,request.headers.get("x-hmac-sha256-signature"),env.PAYMENTO_SECRET_KEY)) return json({error:"invalid_signature"},401);
+    // Do not acknowledge a valid payment until durable settlement is implemented.
+    return json({error:"settlement_not_ready"},503);
+  }
+  if (path === "/api/payments/checkout") {
     if (request.method !== "POST") return json({error:"method_not_allowed"},405);
     return json({error:"payments_not_ready"},503);
   }

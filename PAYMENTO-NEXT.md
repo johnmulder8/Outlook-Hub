@@ -1,0 +1,2 @@
+# Paymento adapter
+Read-only provider check: GET /api/payments/provider-check. No invoices or transfers are created. The IPN route checks raw-body HMAC but intentionally refuses settlement. Checkout remains disabled. The invoice and verification helpers are not connected to public checkout. Before enabling, implement atomic SQL settlement, authenticated order ownership and license delivery, rate limiting, refund handling, and test signed callbacks. Verify exact API response fields with merchant test data. Do not configure the IPN URL yet.
