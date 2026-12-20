@@ -10,13 +10,19 @@ from gmail_api import GmailClient,ProtectedStore,GmailError,NeedsAuth,POLL_SECON
 
 class GmailJobs:
     def __init__(self,window):
-        self.window=window;self.store=ProtectedStore();self.cancel=threading.Event();self.pool=ThreadPoolExecutor(max_workers=4);self.jobs={};self.paused=set();self.due={};self.samples={};self.reports={}
+        self.window=window;self.store=ProtectedStore();self.cancel=threading.Event();self.pool=ThreadPoolExecutor(max_workers=4);self.jobs={};self.auth_cancel={};self.paused=set();self.due={};self.samples={};self.reports={}
         self.timer=QTimer(window);self.timer.timeout.connect(self.drain);self.timer.start(150)
     def busy(self,ident):return ident in self.jobs
     def submit(self,account,fn,done=None,kind='action'):
         ident=account['id']
         if self.cancel.is_set() or self.busy(ident):return False
-        client=GmailClient(account,self.store,self.cancel);self.jobs[ident]=(self.pool.submit(fn,client),done,kind);return True
+        event=threading.Event() if kind=='auth' else self.cancel
+        if kind=='auth':self.auth_cancel[ident]=event
+        client=GmailClient(account,self.store,event);self.jobs[ident]=(self.pool.submit(fn,client),done,kind);return True
+    def cancel_auth(self,ident):
+        event=self.auth_cancel.get(ident)
+        if event:event.set()
+    def authorizing(self,ident):return ident in self.auth_cancel
     def import_client(self,parent):
         if self.jobs:QMessageBox.information(parent,'Gmail','Wait for current Gmail operations to finish, then try again.');return False
         path,_=QFileDialog.getOpenFileName(parent,'Import Google Desktop OAuth client JSON','','JSON files (*.json)')
@@ -43,6 +49,7 @@ class GmailJobs:
         for ident,(future,done,kind) in list(self.jobs.items()):
             if not future.done():continue
             self.jobs.pop(ident,None)
+            self.auth_cancel.pop(ident,None)
             if self.cancel.is_set():continue
             try:result=future.result();error=None
             except NeedsAuth as e:result=None;error=str(e);self.samples.pop(ident,None);self.reports[ident]='authorization required'
@@ -55,14 +62,17 @@ class GmailJobs:
             if done:done(result,error)
             panel=self.window.gmail_panels.get(ident)
             if panel:
-                panel.update_controls()
+                if kind!='auth' or not error:panel.update_controls()
                 if kind=='count' and error is None and self.window.current==ident and not self.busy(ident) and (not panel.loaded or (panel.message is None and panel.page is None and not panel.search.text().strip())):panel.reload()
                 elif kind=='count' and error:panel.notice.setText(error)
             self.window.render_badges()
     def disconnect(self,ident):
         if self.busy(ident):raise GmailError('Wait for the current Gmail operation to finish.')
         self.store.remove(ident);self.samples.pop(ident,None);self.reports[ident]='not connected';self.due.pop(ident,None);self.window.render_badges()
-    def close(self):self.cancel.set();self.timer.stop();self.pool.shutdown(wait=False,cancel_futures=True)
+    def close(self):
+        self.cancel.set()
+        for event in self.auth_cancel.values():event.set()
+        self.timer.stop();self.pool.shutdown(wait=False,cancel_futures=True)
 
 class SendDialog(QDialog):
     def __init__(self,parent):super().__init__(parent);self.sending=False
@@ -101,7 +111,9 @@ class GmailPanel(QWidget):
     def update_controls(self):
         connected=self.jobs.store.exists(self.ident) and self.jobs.store.exists() and not self.window.offline
         busy=self.jobs.busy(self.ident);self.identity.setText(self.account.get('email') or self.account['label']);self.connect_btn.setText('Reconnect Google' if connected else 'Sign in with Google')
-        self.connect_btn.setEnabled(not busy and not self.window.offline and self.jobs.store.exists());self.disconnect_btn.setEnabled(connected and not busy)
+        auth=self.jobs.authorizing(self.ident)
+        if auth:self.connect_btn.setText('Cancel Google sign-in')
+        self.connect_btn.setEnabled((auth or not busy) and not self.window.offline and self.jobs.store.exists());self.disconnect_btn.setEnabled(connected and not busy)
         for widget in [self.folder,self.search,self.list,self.first,*self.controls]:widget.setEnabled(connected and not busy)
         self.next.setEnabled(connected and not busy and bool(self.next_page))
         for b in self.message_buttons:b.setEnabled(connected and not busy and self.message is not None)
@@ -111,15 +123,17 @@ class GmailPanel(QWidget):
             self.clear();self.loaded=False
         self.account=dict(account);self.update_controls()
         if not self.loaded and self.jobs.store.exists(self.ident) and not self.window.offline:self.reload()
-    def run(self,fn,done,notice='Working…'):
+    def run(self,fn,done,notice='Working…',kind='action'):
         def finish(result,error):
             self.update_controls()
             if error:self.notice.setText(error)
             else:done(result)
-            self.update_controls()
-        if not self.jobs.submit(self.account,fn,finish):self.notice.setText('Gmail is busy. Retry in a moment.');return False
+            if not error:self.update_controls()
+        if not self.jobs.submit(self.account,fn,finish,kind=kind):self.notice.setText('Gmail is busy. Retry in a moment.');return False
         self.notice.setText(notice);self.update_controls();return True
     def connect_google(self):
+        if self.jobs.authorizing(self.ident):
+            self.jobs.cancel_auth(self.ident);self.notice.setText('Canceling Google sign-in. You can retry shortly.');return
         if not self.jobs.store.exists():
             self.notice.setText('Google sign-in is not configured. Contact your administrator.');return
         def done(email):
@@ -129,7 +143,7 @@ class GmailPanel(QWidget):
                 except Exception:
                     self.jobs.disconnect(self.ident);self.notice.setText('Could not save the verified email. Enter the mailbox email and reconnect.');return
             self.clear();self.loaded=False;self.notice.setText('Connected as '+email);self.jobs.reports.pop(self.ident,None);self.jobs.samples.pop(self.ident,None);self.reload()
-        self.run(lambda c:c.connect(),done,'Complete Google authorization in your default browser (up to 3 minutes).')
+        self.run(lambda c:c.connect(),done,'Complete Google authorization in your browser, or click Cancel Google sign-in to retry.',kind='auth')
     def disconnect(self):
         if QMessageBox.question(self,'Disconnect Gmail','Remove this account’s local OAuth authorization? You can revoke Google access separately in your Google account.')!=QMessageBox.StandardButton.Yes:return
         try:self.jobs.disconnect(self.ident);self.clear();self.loaded=False;self.update_controls()

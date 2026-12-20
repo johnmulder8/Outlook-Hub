@@ -31,6 +31,8 @@ jobs:
         run: |
           if ($env:RELEASE_VERSION -notmatch '^\d+\.\d+\.\d+
         run: python -m compileall -q .
+      - name: Test OAuth cancellation
+        run: python -m unittest test_oauth_cancel -v
       - name: Compile Windows application
         run: >
           python -m nuitka --standalone --assume-yes-for-downloads

@@ -69,6 +69,7 @@ def callback_result(path,state):
     return None
 
 def get_code(client,email,cancel,timeout=180):
+    if cancel.is_set():raise GmailError('Google sign-in canceled. You can retry.')
     state=secrets.token_urlsafe(32);verifier=secrets.token_urlsafe(64);received=[]
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -84,7 +85,8 @@ def get_code(client,email,cancel,timeout=180):
         if not webbrowser.open(oauth_url(client,redirect,state,verifier,email)):raise GmailError('Could not open your default browser.')
         deadline=time.monotonic()+timeout
         while not received and time.monotonic()<deadline and not cancel.is_set():server.handle_request()
-    if not received:raise GmailError('Google sign-in canceled or timed out.')
+    if cancel.is_set():raise GmailError('Google sign-in canceled. You can retry.')
+    if not received:raise GmailError('Google sign-in timed out. You can retry.')
     if received[0][0]!='code':raise GmailError('Google authorization was declined.')
     return received[0][1],redirect,verifier
 
